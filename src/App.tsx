@@ -1,50 +1,55 @@
 import { useState } from "react";
-import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { LevelMeter } from "./components/meter/LevelMeter";
+import { useAudioLevel } from "./hooks/useAudioLevel";
+import { useLiveStore } from "./store/liveStore";
+import { getDictionary } from "./i18n";
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+  useAudioLevel();
+  const monitoring = useLiveStore((s) => s.monitoring);
+  const setMonitoring = useLiveStore((s) => s.setMonitoring);
+  const [error, setError] = useState<string | null>(null);
+  const t = getDictionary("pt-BR");
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+  async function toggleMonitoring() {
+    try {
+      if (monitoring) {
+        await invoke("stop_monitoring");
+        setMonitoring(false);
+      } else {
+        await invoke("start_monitoring");
+        setMonitoring(true);
+      }
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
   }
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <div className="flex min-h-screen flex-col gap-4 p-6">
+      <header className="flex items-center justify-between border-b border-border pb-4">
+        <div>
+          <h1 className="text-lg font-semibold">{t.appName}</h1>
+          <p className="text-xs text-muted">{t.tagline}</p>
+        </div>
+        <button
+          onClick={toggleMonitoring}
+          className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:border-muted"
+        >
+          {monitoring ? t.status.pause : t.status.resume}
+        </button>
+      </header>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      {error && (
+        <div className="rounded-md border border-danger bg-danger/10 px-3 py-2 text-sm text-danger">
+          {error}
+        </div>
+      )}
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+      <LevelMeter />
+    </div>
   );
 }
 

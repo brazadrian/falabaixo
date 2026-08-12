@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "tauri-app",
+  "productName": "FalaBaixo",
   "version": "0.1.0",
   "identifier": "com.jcbarros.falabaixo",
   "build": {
@@ -10,11 +10,32 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "tauri-app",
-        "width": 800,
-        "height": 600
+        "label": "main",
+        "title": "FalaBaixo",
+        "url": "index.html",
+        "width": 980,
+        "height": 720,
+        "minWidth": 860,
+        "minHeight": 620,
+        "visible": true
+      },
+      {
+        "label": "overlay",
+        "title": "FalaBaixo Overlay",
+        "url": "overlay.html",
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false,
+        "visible": false,
+        "fullscreen": false,
+        "acceptFirstMouse": false
       }
     ],
     "security": {
@@ -30,6 +51,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "entitlements": "entitlements.plist"
+    }
   }
 }

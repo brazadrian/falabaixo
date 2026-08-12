@@ -1,0 +1,237 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{Sample, SampleFormat};
+use parking_lot::Mutex;
+use ringbuf::traits::{Consumer, Observer, Producer, Split};
+use ringbuf::HeapRb;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::analyzer::{Analyzer, AnalyzerConfig};
+
+const RING_CAPACITY_SAMPLES: usize = 48_000 * 2; // ~2s de margem
+const EVENT_THROTTLE_HZ: u32 = 20;
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioLevelEvent {
+    pub level: u8,
+    pub peak: u8,
+    pub db: f32,
+    pub noise_floor: f32,
+    pub is_voice: bool,
+}
+
+/// Guarda o estado runtime do monitoramento.
+///
+/// `cpal::Stream` não é `Send`/`Sync` em todas as plataformas, então ele nunca
+/// atravessa uma fronteira de thread: é criado e mantido vivo dentro da própria
+/// thread de áudio, que fica parqueada até receber o sinal de parada.
+pub struct AudioEngine {
+    inner: Mutex<Option<RunningEngine>>,
+}
+
+struct RunningEngine {
+    running_flag: Arc<AtomicBool>,
+    thread_handle: Option<JoinHandle<()>>,
+}
+
+impl Default for AudioEngine {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(thiserror::Error, Debug)]
+pub enum CaptureError {
+    #[error("nenhum dispositivo de entrada encontrado")]
+    NoDevice,
+    #[error("erro do dispositivo de áudio: {0}")]
+    Device(#[from] cpal::DevicesError),
+    #[error("configuração de áudio não suportada: {0}")]
+    Config(#[from] cpal::DefaultStreamConfigError),
+    #[error("falha ao construir stream: {0}")]
+    BuildStream(#[from] cpal::BuildStreamError),
+    #[error("falha ao iniciar stream: {0}")]
+    PlayStream(#[from] cpal::PlayStreamError),
+}
+
+impl AudioEngine {
+    pub fn is_running(&self) -> bool {
+        self.inner.lock().is_some()
+    }
+
+    pub fn start(&self, app: &AppHandle, device_id: Option<String>) -> Result<(), CaptureError> {
+        let mut guard = self.inner.lock();
+        if guard.is_some() {
+            return Ok(());
+        }
+
+        let running_flag = Arc::new(AtomicBool::new(true));
+        let thread_flag = running_flag.clone();
+        let thread_app = app.clone();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), CaptureError>>();
+
+        let thread_handle = std::thread::spawn(move || {
+            match build_and_play(device_id) {
+                Ok((stream, sample_rate, mut consumer)) => {
+                    let _ = ready_tx.send(Ok(()));
+                    run_worker_loop(&thread_app, &thread_flag, sample_rate, &mut consumer);
+                    drop(stream); // encerra o cpal::Stream nesta mesma thread
+                }
+                Err(e) => {
+                    let _ = ready_tx.send(Err(e));
+                }
+            }
+        });
+
+        // Espera a thread confirmar que o stream abriu antes de devolver ao caller.
+        match ready_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(())) => {
+                *guard = Some(RunningEngine {
+                    running_flag,
+                    thread_handle: Some(thread_handle),
+                });
+                Ok(())
+            }
+            Ok(Err(e)) => {
+                let _ = thread_handle.join();
+                Err(e)
+            }
+            Err(_) => {
+                running_flag.store(false, Ordering::Relaxed);
+                let _ = thread_handle.join();
+                Err(CaptureError::NoDevice)
+            }
+        }
+    }
+
+    pub fn stop(&self) {
+        let mut guard = self.inner.lock();
+        if let Some(mut running) = guard.take() {
+            running.running_flag.store(false, Ordering::Relaxed);
+            if let Some(handle) = running.thread_handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+type SampleConsumer = ringbuf::HeapCons<f32>;
+
+fn build_and_play(
+    device_id: Option<String>,
+) -> Result<(cpal::Stream, f32, SampleConsumer), CaptureError> {
+    let host = cpal::default_host();
+    let device = match device_id {
+        Some(id) => host
+            .input_devices()?
+            .find(|d| d.name().map(|n| n == id).unwrap_or(false))
+            .ok_or(CaptureError::NoDevice)?,
+        None => host.default_input_device().ok_or(CaptureError::NoDevice)?,
+    };
+
+    let supported = device.default_input_config()?;
+    let sample_format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+    let channels = config.channels as usize;
+    let sample_rate = config.sample_rate.0 as f32;
+
+    let ring = HeapRb::<f32>::new(RING_CAPACITY_SAMPLES);
+    let (mut producer, consumer) = ring.split();
+
+    let err_fn = move |err: cpal::StreamError| {
+        log::error!("erro no stream de áudio: {err}");
+    };
+
+    macro_rules! build_stream {
+        ($t:ty) => {
+            device.build_input_stream(
+                &config,
+                move |data: &[$t], _| {
+                    // Callback de thread de áudio: sem locks, sem alocação, sem log.
+                    for frame in data.chunks(channels.max(1)) {
+                        let mono: f32 = frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>()
+                            / channels.max(1) as f32;
+                        let _ = producer.try_push(mono);
+                    }
+                },
+                err_fn.clone(),
+                None,
+            )?
+        };
+    }
+
+    let stream = match sample_format {
+        SampleFormat::F32 => build_stream!(f32),
+        SampleFormat::I16 => build_stream!(i16),
+        SampleFormat::U16 => build_stream!(u16),
+        other => {
+            log::warn!("formato de amostra não previsto ({other:?}), tentando f32");
+            build_stream!(f32)
+        }
+    };
+    stream.play()?;
+
+    Ok((stream, sample_rate, consumer))
+}
+
+fn run_worker_loop(
+    app: &AppHandle,
+    running_flag: &AtomicBool,
+    sample_rate: f32,
+    consumer: &mut SampleConsumer,
+) {
+    let mut analyzer = Analyzer::new(AnalyzerConfig {
+        sample_rate,
+        a_weighting: true,
+        input_gain: 1.0,
+    });
+    let block_size = ((sample_rate / 100.0).round() as usize).max(1); // 10ms
+    let mut block = vec![0.0f32; block_size];
+    let emit_every = (100 / EVENT_THROTTLE_HZ).max(1);
+    let mut block_counter: u32 = 0;
+    let noise_floor_db = -60.0_f32;
+
+    while running_flag.load(Ordering::Relaxed) {
+        let available = consumer.occupied_len();
+        if available < block.len() {
+            std::thread::sleep(Duration::from_millis(3));
+            continue;
+        }
+        let read = consumer.pop_slice(&mut block);
+        if read < block.len() {
+            continue;
+        }
+
+        let out = analyzer.process_block(&mut block);
+        block_counter += 1;
+
+        if block_counter.is_multiple_of(emit_every) {
+            let is_voice = out.db_smooth > noise_floor_db + 12.0;
+            let is_main_visible = app
+                .get_webview_window("main")
+                .map(|w| w.is_visible().unwrap_or(false))
+                .unwrap_or(false);
+            if is_main_visible {
+                let _ = app.emit(
+                    "audio://level",
+                    AudioLevelEvent {
+                        level: out.level,
+                        peak: out.peak,
+                        db: out.db_smooth,
+                        noise_floor: noise_floor_db,
+                        is_voice,
+                    },
+                );
+            }
+        }
+    }
+}

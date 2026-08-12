@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O FalaBaixo mede o volume da sua voz em tempo real para avisar quando você está falando alto. O áudio nunca é gravado nem enviado para nenhum lugar.</string>
+</dict>
+</plist>
