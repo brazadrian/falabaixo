@@ -39,7 +39,7 @@ log = "0.4"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5"
 objc2-app-kit = "0.2"
-objc2-foundation = "0.2"
+objc2-foundation = { version = "0.2", features = ["NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [

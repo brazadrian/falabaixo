@@ -33,3 +33,35 @@ fn apply_styles(hwnd: HWND) {
         );
     }
 }
+
+/// Windows não tem uma API de prompt como o macOS (GOAL §11.2). A estratégia
+/// é tentar abrir o stream e classificar o erro do WASAPI.
+pub fn check_microphone_permission() -> &'static str {
+    use cpal::traits::{DeviceTrait, HostTrait};
+    let host = cpal::default_host();
+    let Some(device) = host.default_input_device() else {
+        return "no_device";
+    };
+    match device.default_input_config() {
+        Ok(_) => "granted",
+        Err(e) => {
+            let msg = e.to_string().to_lowercase();
+            if msg.contains("access") || msg.contains("denied") || msg.contains("permission") {
+                "denied"
+            } else {
+                "unknown"
+            }
+        }
+    }
+}
+
+/// Sem API de prompt: o "pedido" é o mesmo que checar (GOAL §11.2).
+pub fn request_microphone_permission() -> &'static str {
+    check_microphone_permission()
+}
+
+pub fn open_microphone_settings() {
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "ms-settings:privacy-microphone"])
+        .spawn();
+}

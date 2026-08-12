@@ -5,6 +5,8 @@ import { useConfigStore } from "./store/configStore";
 import { VisualModelPicker } from "./components/alerts/VisualModelPicker";
 import { SoundModelPicker } from "./components/alerts/SoundModelPicker";
 import { TestAlertButton } from "./components/alerts/TestAlertButton";
+import { Onboarding } from "./components/setup/Onboarding";
+import { PermissionCard } from "./components/setup/PermissionCard";
 import { useAudioLevel } from "./hooks/useAudioLevel";
 import { useDetectorState } from "./hooks/useDetectorState";
 import { useLiveStore } from "./store/liveStore";
@@ -16,6 +18,8 @@ function App() {
   useDetectorState();
   const loadConfig = useConfigStore((s) => s.load);
   const saveIndicator = useConfigStore((s) => s.saveIndicator);
+  const config = useConfigStore((s) => s.config);
+  const loaded = useConfigStore((s) => s.loaded);
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
@@ -24,6 +28,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [visualModel, setVisualModel] = useState<VisualModel>("border_pulse");
   const [soundModel, setSoundModel] = useState<SoundModel>("double_beep");
+  const [onboardingDone, setOnboardingDone] = useState(false);
   const t = getDictionary("pt-BR");
 
   async function toggleMonitoring() {
@@ -39,6 +44,10 @@ function App() {
     } catch (e) {
       setError(String(e));
     }
+  }
+
+  if (loaded && config && !config.onboardingCompleted && !onboardingDone) {
+    return <Onboarding onFinish={() => setOnboardingDone(true)} />;
   }
 
   return (
@@ -79,6 +88,8 @@ function App() {
       </section>
 
       <TestAlertButton visualModel={visualModel} />
+
+      <PermissionCard />
     </div>
   );
 }

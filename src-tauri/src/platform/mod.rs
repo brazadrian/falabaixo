@@ -17,3 +17,29 @@ pub fn configure_overlay_window(window: &WebviewWindow) {
     #[cfg(target_os = "windows")]
     windows::apply_overlay_window_styles(window);
 }
+
+/// GOAL §11: not_determined | restricted | denied | granted | no_device | unknown.
+pub fn check_microphone_permission() -> &'static str {
+    #[cfg(target_os = "macos")]
+    return macos::check_microphone_permission();
+    #[cfg(target_os = "windows")]
+    return windows::check_microphone_permission();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return "unknown";
+}
+
+pub fn request_microphone_permission() -> &'static str {
+    #[cfg(target_os = "macos")]
+    return macos::request_microphone_permission();
+    #[cfg(target_os = "windows")]
+    return windows::request_microphone_permission();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return "unknown";
+}
+
+pub fn open_microphone_settings() {
+    #[cfg(target_os = "macos")]
+    macos::open_microphone_settings();
+    #[cfg(target_os = "windows")]
+    windows::open_microphone_settings();
+}

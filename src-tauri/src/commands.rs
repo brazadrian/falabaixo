@@ -4,6 +4,8 @@ use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
 use crate::audio::devices::{self, AudioDevice};
 use crate::audio::AudioEngine;
 use crate::config::{store as config_store, AppConfig};
+use crate::detector::{CalibrationResult, CalibrationSession, CalibrationStep};
+use crate::platform;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +132,74 @@ pub fn export_config(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 pub fn import_config(app: AppHandle, path: String) -> Result<AppConfig, String> {
     config_store::import_from(&app, std::path::Path::new(&path)).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionStatus {
+    pub microphone: String,
+}
+
+#[tauri::command]
+pub fn check_permissions() -> PermissionStatus {
+    PermissionStatus {
+        microphone: platform::check_microphone_permission().to_string(),
+    }
+}
+
+#[tauri::command]
+pub fn request_microphone_permission() -> PermissionStatus {
+    PermissionStatus {
+        microphone: platform::request_microphone_permission().to_string(),
+    }
+}
+
+#[tauri::command]
+pub fn open_permission_settings(kind: String) {
+    if kind == "microphone" {
+        platform::open_microphone_settings();
+    }
+}
+
+#[tauri::command]
+pub fn start_calibration(
+    app: AppHandle,
+    session: State<CalibrationSession>,
+    step: CalibrationStep,
+) {
+    session.start_step(&app, step);
+}
+
+#[tauri::command]
+pub fn finish_calibration(session: State<CalibrationSession>) -> Result<CalibrationResult, String> {
+    session.finish().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn cancel_calibration(session: State<CalibrationSession>) {
+    session.cancel();
+}
+
+#[tauri::command]
+pub fn reset_calibration(
+    app: AppHandle,
+    session: State<CalibrationSession>,
+) -> Result<AppConfig, String> {
+    session.reset();
+    config_store::apply_patch(
+        &app,
+        serde_json::json!({
+            "audio": {
+                "calibration": {
+                    "floorDb": -60.0,
+                    "ceilDb": -6.0,
+                    "calibratedAt": null,
+                    "deviceName": null,
+                }
+            }
+        }),
+    )
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -126,9 +126,12 @@ impl AudioEngine {
     }
 }
 
-type SampleConsumer = ringbuf::HeapCons<f32>;
+pub type SampleConsumer = ringbuf::HeapCons<f32>;
 
-fn build_and_play(
+/// Exposto para `detector::calibrate`, que precisa de um stream de entrada
+/// cru sem passar pelo `AudioEngine`/detector (a calibração roda antes ou
+/// independentemente do monitoramento).
+pub fn build_and_play(
     device_id: Option<String>,
 ) -> Result<(cpal::Stream, f32, SampleConsumer), CaptureError> {
     let host = cpal::default_host();
