@@ -1,0 +1,14 @@
+# deps
+node_modules/
+
+# build
+dist/
+src-tauri/target/
+
+# tauri
+src-tauri/gen/
+
+# misc
+.DS_Store
+*.log
+.env
