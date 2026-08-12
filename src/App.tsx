@@ -16,6 +16,7 @@ import { TutorialDrawer } from "./components/tutorial/TutorialDrawer";
 import { AboutSection } from "./components/about/AboutSection";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Section } from "./components/layout/Section";
+import { ErrorBanner } from "./components/layout/ErrorBanner";
 import { useAudioLevel } from "./hooks/useAudioLevel";
 import { useDetectorState } from "./hooks/useDetectorState";
 import { useLiveStore } from "./store/liveStore";
@@ -34,6 +35,7 @@ function App() {
   }, [loadConfig]);
   const monitoring = useLiveStore((s) => s.monitoring);
   const setMonitoring = useLiveStore((s) => s.setMonitoring);
+  const detectorState = useLiveStore((s) => s.detectorState);
   const [error, setError] = useState<string | null>(null);
   const [visualModel, setVisualModel] = useState<VisualModel>("border_pulse");
   const [soundModel, setSoundModel] = useState<SoundModel>("double_beep");
@@ -87,7 +89,17 @@ function App() {
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-bg/95 px-6 py-3 backdrop-blur">
           <div className="flex items-center gap-3">
             <span
-              className={`h-2 w-2 rounded-full ${monitoring ? "bg-ok" : "bg-muted"}`}
+              className={`h-2 w-2 rounded-full ${
+                detectorState === "error"
+                  ? "bg-danger"
+                  : detectorState === "critical"
+                    ? "bg-danger"
+                    : detectorState === "warning"
+                      ? "bg-warn"
+                      : monitoring
+                        ? "bg-ok"
+                        : "bg-muted"
+              }`}
               aria-hidden
             />
             <h1 className="text-lg font-semibold">{t.appName}</h1>
@@ -106,6 +118,8 @@ function App() {
         </header>
 
         <main className="flex flex-col gap-4 p-6">
+          <ErrorBanner />
+
           {error && (
             <div className="rounded-md border border-danger bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}

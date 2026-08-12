@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Sample, SampleFormat};
@@ -14,10 +14,14 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::analyzer::{Analyzer, AnalyzerConfig};
 use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
-use crate::detector::{DetectionConfig, DetectorEngine, EngineEvent};
+use crate::detector::{DetectionConfig, DetectorEngine, DetectorState, EngineEvent};
 
 const RING_CAPACITY_SAMPLES: usize = 48_000 * 2; // ~2s de margem
 const EVENT_THROTTLE_HZ: u32 = 20;
+/// GOAL §15: "Stream travado (sem callback por > 3 s)" -> watchdog recria o stream.
+const WATCHDOG_STALL_TIMEOUT: Duration = Duration::from_secs(3);
+const MAX_CONSECUTIVE_FAILURES: u32 = 3;
+const RETRY_BACKOFF: Duration = Duration::from_secs(2);
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -82,16 +86,7 @@ impl AudioEngine {
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), CaptureError>>();
 
         let thread_handle = std::thread::spawn(move || {
-            match build_and_play(device_id) {
-                Ok((stream, sample_rate, mut consumer)) => {
-                    let _ = ready_tx.send(Ok(()));
-                    run_worker_loop(&thread_app, &thread_flag, sample_rate, &mut consumer);
-                    drop(stream); // encerra o cpal::Stream nesta mesma thread
-                }
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
-                }
-            }
+            supervise(&thread_app, &thread_flag, device_id, ready_tx);
         });
 
         // Espera a thread confirmar que o stream abriu antes de devolver ao caller.
@@ -188,12 +183,94 @@ pub fn build_and_play(
     Ok((stream, sample_rate, consumer))
 }
 
+/// Por que um bloco de nível não disparou nesse ciclo do worker.
+enum WorkerOutcome {
+    /// `running_flag` foi para `false` — parada normal, pedida pelo usuário.
+    Stopped,
+    /// Algo recuperável aconteceu (stream travado, dispositivo sumiu); a
+    /// thread supervisora deve tentar reabrir o stream.
+    Recoverable(&'static str),
+}
+
+/// Loop de supervisão (GOAL §15): constrói o stream, roda o worker, e se ele
+/// sair por um motivo recuperável, tenta de novo até `MAX_CONSECUTIVE_FAILURES`
+/// vezes seguidas antes de desistir e ir para o estado `ERROR`.
+fn supervise(
+    app: &AppHandle,
+    running_flag: &AtomicBool,
+    device_id: Option<String>,
+    ready_tx: mpsc::Sender<Result<(), CaptureError>>,
+) {
+    let mut ready_sent = false;
+    let mut consecutive_failures = 0u32;
+
+    while running_flag.load(Ordering::Relaxed) {
+        match build_and_play(device_id.clone()) {
+            Ok((stream, sample_rate, mut consumer)) => {
+                consecutive_failures = 0;
+                if !ready_sent {
+                    let _ = ready_tx.send(Ok(()));
+                    ready_sent = true;
+                }
+                let outcome = run_worker_loop(app, running_flag, sample_rate, &mut consumer);
+                drop(stream);
+
+                match outcome {
+                    WorkerOutcome::Stopped => return,
+                    WorkerOutcome::Recoverable(reason) => {
+                        emit_error(
+                            app,
+                            reason,
+                            "O monitoramento foi interrompido momentaneamente e está sendo recuperado.",
+                            true,
+                        );
+                        std::thread::sleep(RETRY_BACKOFF);
+                    }
+                }
+            }
+            Err(e) => {
+                consecutive_failures += 1;
+                log::error!(
+                    "falha ao abrir dispositivo de áudio (tentativa {consecutive_failures}): {e}"
+                );
+                if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
+                    let message = e.to_string();
+                    if !ready_sent {
+                        let _ = ready_tx.send(Err(e));
+                    }
+                    emit_error(app, "device_unavailable", &message, false);
+                    emit_detector_error_state(app);
+                    return;
+                }
+                std::thread::sleep(RETRY_BACKOFF);
+            }
+        }
+    }
+}
+
+fn emit_error(app: &AppHandle, code: &str, message: &str, recoverable: bool) {
+    let _ = app.emit(
+        "app://error",
+        serde_json::json!({ "code": code, "message": message, "recoverable": recoverable }),
+    );
+}
+
+fn emit_detector_error_state(app: &AppHandle) {
+    let _ = app.emit(
+        "detector://state",
+        serde_json::json!({ "state": DetectorState::Error, "escalation": 0, "since": 0 }),
+    );
+}
+
+/// Roda até `running_flag` desligar ou até detectar algo recuperável (stream
+/// travado por mais de `WATCHDOG_STALL_TIMEOUT`, ou o dispositivo padrão ter
+/// mudado com `autoFollowDefaultDevice` ligado).
 fn run_worker_loop(
     app: &AppHandle,
     running_flag: &AtomicBool,
     sample_rate: f32,
     consumer: &mut SampleConsumer,
-) {
+) -> WorkerOutcome {
     let app_config = crate::config::store::load_or_init(app);
     let active_profile = app_config.active_profile().cloned();
     let (a_weighting, input_gain, detection_cfg) = match &active_profile {
@@ -205,6 +282,8 @@ fn run_worker_loop(
         None => (true, 1.0, DetectionConfig::default()),
     };
     let alert_profile = AlertProfile::from_profile(active_profile.as_ref());
+    let auto_follow_device = app_config.audio.auto_follow_default_device;
+    let original_device_name = default_input_device_name();
 
     let mut analyzer = Analyzer::new(AnalyzerConfig {
         sample_rate,
@@ -217,7 +296,31 @@ fn run_worker_loop(
     let mut block_counter: u32 = 0;
     let mut engine = DetectorEngine::new(detection_cfg);
 
+    let mut last_progress = Instant::now();
+    let mut last_device_check = Instant::now();
+
     while running_flag.load(Ordering::Relaxed) {
+        if last_progress.elapsed() > WATCHDOG_STALL_TIMEOUT {
+            log::warn!("watchdog: sem dados do stream de áudio há mais de 3s, recriando");
+            return WorkerOutcome::Recoverable("stream_stuck");
+        }
+
+        if auto_follow_device && last_device_check.elapsed() > Duration::from_secs(2) {
+            last_device_check = Instant::now();
+            let current = default_input_device_name();
+            if current != original_device_name {
+                let _ = app.emit(
+                    "device://changed",
+                    serde_json::json!({
+                        "kind": "input",
+                        "deviceName": current.unwrap_or_default(),
+                        "reason": "default_changed",
+                    }),
+                );
+                return WorkerOutcome::Recoverable("device_changed");
+            }
+        }
+
         let available = consumer.occupied_len();
         if available < block.len() {
             std::thread::sleep(Duration::from_millis(3));
@@ -227,6 +330,7 @@ fn run_worker_loop(
         if read < block.len() {
             continue;
         }
+        last_progress = Instant::now();
 
         let out = analyzer.process_block(&mut block);
         block_counter += 1;
@@ -272,6 +376,14 @@ fn run_worker_loop(
             }
         }
     }
+
+    WorkerOutcome::Stopped
+}
+
+fn default_input_device_name() -> Option<String> {
+    cpal::default_host()
+        .default_input_device()
+        .and_then(|d| d.name().ok())
 }
 
 /// Modelos visuais/sonoros + volume do perfil ativo, resolvidos uma vez no
