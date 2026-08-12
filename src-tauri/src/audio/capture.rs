@@ -232,9 +232,23 @@ fn run_worker_loop(
         block_counter += 1;
 
         let engine_events = engine.process_block(out.level, out.db_smooth);
+        for ev in &engine_events {
+            if matches!(ev, EngineEvent::AlertStart { .. }) {
+                if let Some(stats) = app.try_state::<crate::stats::StatsStore>() {
+                    stats.record_alert();
+                }
+            }
+        }
         for ev in engine_events {
             dispatch_alert_side_effects(app, &alert_profile, &ev, out.level);
             emit_engine_event(app, ev);
+        }
+
+        if let Some(stats) = app.try_state::<crate::stats::StatsStore>() {
+            stats.record_level(out.level);
+            if block_counter.is_multiple_of(3000) {
+                stats.save(app);
+            }
         }
 
         if block_counter.is_multiple_of(emit_every) {

@@ -1,16 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { SoundModel } from "../../types/config";
-
-const LABELS: Record<SoundModel, string> = {
-  soft_chime: "Sino suave",
-  beep: "Bip",
-  double_beep: "Bip duplo",
-  siren: "Sirene",
-  static_burst: "Estouro de ruído",
-  voice_ptbr: "Voz (fala baixo)",
-  heartbeat: "Batida cardíaca",
-  custom: "Arquivo customizado",
-};
+import { getDictionary } from "../../i18n";
 
 interface Props {
   value: SoundModel;
@@ -19,6 +9,8 @@ interface Props {
 }
 
 export function SoundModelPicker({ value, volume, onChange }: Props) {
+  const t = getDictionary("pt-BR");
+
   async function play(model: SoundModel) {
     try {
       await invoke("test_sound_alert", { model, volume });
@@ -29,10 +21,10 @@ export function SoundModelPicker({ value, volume, onChange }: Props) {
 
   return (
     <div className="flex flex-col gap-1">
-      {(Object.keys(LABELS) as SoundModel[]).map((model) => (
+      {(Object.keys(t.soundModels) as SoundModel[]).map((model) => (
         <label key={model} className="flex items-center gap-2 text-sm">
           <input type="radio" name="sound-model" checked={model === value} onChange={() => onChange(model)} />
-          <span className="flex-1">{LABELS[model]}</span>
+          <span className="flex-1">{t.soundModels[model]}</span>
           <button
             onClick={() => play(model)}
             className="rounded border border-border px-2 py-0.5 text-xs hover:border-muted"

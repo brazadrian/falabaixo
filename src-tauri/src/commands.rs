@@ -6,6 +6,7 @@ use crate::audio::AudioEngine;
 use crate::config::{store as config_store, AppConfig};
 use crate::detector::{CalibrationResult, CalibrationSession, CalibrationStep};
 use crate::platform;
+use crate::stats::{StatsBucket, StatsStore};
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,8 +20,31 @@ pub fn start_monitoring(app: AppHandle, engine: State<AudioEngine>) -> Result<()
 }
 
 #[tauri::command]
-pub fn stop_monitoring(engine: State<AudioEngine>) {
+pub fn stop_monitoring(app: AppHandle, engine: State<AudioEngine>, stats: State<StatsStore>) {
     engine.stop();
+    stats.save(&app);
+}
+
+#[tauri::command]
+pub fn snooze(app: AppHandle, engine: State<'_, AudioEngine>, minutes: u64) {
+    engine.stop();
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(minutes * 60));
+        let engine = app2.state::<AudioEngine>();
+        let _ = engine.start(&app2, None);
+    });
+}
+
+#[tauri::command]
+pub fn get_stats(stats: State<StatsStore>, range_days: u32) -> Vec<StatsBucket> {
+    stats.buckets_since(range_days)
+}
+
+#[tauri::command]
+pub fn clear_stats(app: AppHandle, stats: State<StatsStore>) {
+    stats.clear();
+    stats.save(&app);
 }
 
 #[tauri::command]

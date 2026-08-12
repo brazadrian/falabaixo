@@ -7,6 +7,15 @@ import { SoundModelPicker } from "./components/alerts/SoundModelPicker";
 import { TestAlertButton } from "./components/alerts/TestAlertButton";
 import { Onboarding } from "./components/setup/Onboarding";
 import { PermissionCard } from "./components/setup/PermissionCard";
+import { CalibrationWizard } from "./components/setup/CalibrationWizard";
+import { DetectionSettings } from "./components/detection/DetectionSettings";
+import { ProfileManager } from "./components/profiles/ProfileManager";
+import { ScheduleEditor } from "./components/schedule/ScheduleEditor";
+import { ShortcutsSection } from "./components/shortcuts/ShortcutsSection";
+import { TutorialDrawer } from "./components/tutorial/TutorialDrawer";
+import { AboutSection } from "./components/about/AboutSection";
+import { Sidebar } from "./components/layout/Sidebar";
+import { Section } from "./components/layout/Section";
 import { useAudioLevel } from "./hooks/useAudioLevel";
 import { useDetectorState } from "./hooks/useDetectorState";
 import { useLiveStore } from "./store/liveStore";
@@ -31,6 +40,12 @@ function App() {
   const [onboardingDone, setOnboardingDone] = useState(false);
   const t = getDictionary("pt-BR");
 
+  useEffect(() => {
+    invoke<{ monitoring: boolean }>("get_monitoring_state")
+      .then((s) => setMonitoring(s.monitoring))
+      .catch(() => {});
+  }, [setMonitoring]);
+
   async function toggleMonitoring() {
     try {
       if (monitoring) {
@@ -50,46 +65,104 @@ function App() {
     return <Onboarding onFinish={() => setOnboardingDone(true)} />;
   }
 
+  const navItems = [
+    { id: "now", label: t.nav.now },
+    { id: "detection", label: t.nav.detection },
+    { id: "visual", label: t.nav.visual },
+    { id: "sound", label: t.nav.sound },
+    { id: "profiles", label: t.nav.profiles },
+    { id: "schedule", label: t.nav.schedule },
+    { id: "permissions", label: t.nav.permissions },
+    { id: "shortcuts", label: t.nav.shortcuts },
+    { id: "tutorials", label: t.nav.tutorials },
+    { id: "about", label: t.nav.about },
+  ];
+
   return (
-    <div className="flex min-h-screen flex-col gap-4 p-6">
-      <header className="flex items-center justify-between border-b border-border pb-4">
-        <div>
-          <h1 className="text-lg font-semibold">{t.appName}</h1>
-          <p className="text-xs text-muted">{t.tagline}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {saveIndicator === "saving" && <span className="text-xs text-muted">salvando…</span>}
-          {saveIndicator === "saved" && <span className="text-xs text-ok">salvo</span>}
-          <button
-            onClick={toggleMonitoring}
-            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:border-muted"
+    <div className="flex min-h-screen">
+      <div className="sticky top-0 z-10 hidden" />
+      <Sidebar items={navItems} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-bg/95 px-6 py-3 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <span
+              className={`h-2 w-2 rounded-full ${monitoring ? "bg-ok" : "bg-muted"}`}
+              aria-hidden
+            />
+            <h1 className="text-lg font-semibold">{t.appName}</h1>
+            <span className="text-xs text-muted">{t.tagline}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {saveIndicator === "saving" && <span className="text-xs text-muted">salvando…</span>}
+            {saveIndicator === "saved" && <span className="text-xs text-ok">salvo</span>}
+            <button
+              onClick={toggleMonitoring}
+              className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:border-muted"
+            >
+              {monitoring ? t.status.pause : t.status.resume}
+            </button>
+          </div>
+        </header>
+
+        <main className="flex flex-col gap-4 p-6">
+          {error && (
+            <div className="rounded-md border border-danger bg-danger/10 px-3 py-2 text-sm text-danger">
+              {error}
+            </div>
+          )}
+
+          <div id="now" className="scroll-mt-20">
+            <LevelMeter />
+          </div>
+
+          <Section id="detection" title={t.sections.detectionTitle} description={t.sections.detectionDesc}>
+            <DetectionSettings />
+          </Section>
+
+          <Section id="visual" title={t.sections.visualTitle} description={t.sections.visualDesc}>
+            <VisualModelPicker value={visualModel} onChange={setVisualModel} />
+            <div className="mt-3">
+              <TestAlertButton visualModel={visualModel} />
+            </div>
+          </Section>
+
+          <Section id="sound" title={t.sections.soundTitle} description={t.sections.soundDesc}>
+            <SoundModelPicker value={soundModel} volume={50} onChange={setSoundModel} />
+          </Section>
+
+          <Section id="profiles" title={t.sections.profilesTitle} description={t.sections.profilesDesc}>
+            <ProfileManager />
+          </Section>
+
+          <Section id="schedule" title={t.sections.scheduleTitle} description={t.sections.scheduleDesc}>
+            <ScheduleEditor />
+          </Section>
+
+          <Section
+            id="permissions"
+            title={t.sections.permissionsTitle}
+            description={t.sections.permissionsDesc}
           >
-            {monitoring ? t.status.pause : t.status.resume}
-          </button>
-        </div>
-      </header>
+            <PermissionCard />
+            <div className="mt-3">
+              <CalibrationWizard />
+            </div>
+          </Section>
 
-      {error && (
-        <div className="rounded-md border border-danger bg-danger/10 px-3 py-2 text-sm text-danger">
-          {error}
-        </div>
-      )}
+          <Section id="shortcuts" title={t.sections.shortcutsTitle} description={t.sections.shortcutsDesc}>
+            <ShortcutsSection />
+          </Section>
 
-      <LevelMeter />
+          <Section id="tutorials" title={t.sections.tutorialsTitle} description={t.sections.tutorialsDesc}>
+            <TutorialDrawer />
+          </Section>
 
-      <section className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="mb-3 text-sm text-muted">AVISO VISUAL</h2>
-        <VisualModelPicker value={visualModel} onChange={setVisualModel} />
-      </section>
-
-      <section className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="mb-3 text-sm text-muted">AVISO SONORO</h2>
-        <SoundModelPicker value={soundModel} volume={50} onChange={setSoundModel} />
-      </section>
-
-      <TestAlertButton visualModel={visualModel} />
-
-      <PermissionCard />
+          <Section id="about" title={t.sections.aboutTitle} description={t.sections.aboutDesc}>
+            <AboutSection />
+          </Section>
+        </main>
+      </div>
     </div>
   );
 }

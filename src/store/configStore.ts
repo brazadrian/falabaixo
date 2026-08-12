@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { AppConfig, DeepPartial } from "../types/config";
+import type { AppConfig, DeepPartial, Profile } from "../types/config";
 
 interface ConfigState {
   config: AppConfig | null;
@@ -9,6 +9,7 @@ interface ConfigState {
   saveIndicator: "idle" | "saving" | "saved";
   load: () => Promise<void>;
   patch: (patch: DeepPartial<AppConfig>) => void;
+  patchActiveProfile: (patch: DeepPartial<Profile>) => void;
   reset: () => Promise<void>;
 }
 
@@ -66,6 +67,15 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         set({ saveIndicator: "idle" });
       }
     }, 250);
+  },
+
+  patchActiveProfile: (profilePatch) => {
+    const current = get().config;
+    if (!current) return;
+    const profiles = current.profiles.map((p) =>
+      p.id === current.activeProfileId ? deepMerge(p, profilePatch) : p,
+    );
+    get().patch({ profiles } as DeepPartial<AppConfig>);
   },
 
   reset: async () => {
