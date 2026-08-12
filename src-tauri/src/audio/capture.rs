@@ -16,11 +16,6 @@ use super::analyzer::{Analyzer, AnalyzerConfig};
 use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
 use crate::detector::{DetectionConfig, DetectorEngine, EngineEvent};
 
-/// Modelo visual/sonoro padrão enquanto o M4 não liga a config real do perfil ativo.
-const DEFAULT_VISUAL_MODEL: &str = "border_pulse";
-const DEFAULT_SOUND_MODEL: SoundModel = SoundModel::DoubleBeep;
-const DEFAULT_SOUND_VOLUME: u8 = 50;
-
 const RING_CAPACITY_SAMPLES: usize = 48_000 * 2; // ~2s de margem
 const EVENT_THROTTLE_HZ: u32 = 20;
 
@@ -196,16 +191,28 @@ fn run_worker_loop(
     sample_rate: f32,
     consumer: &mut SampleConsumer,
 ) {
+    let app_config = crate::config::store::load_or_init(app);
+    let active_profile = app_config.active_profile().cloned();
+    let (a_weighting, input_gain, detection_cfg) = match &active_profile {
+        Some(p) => (
+            p.detection.a_weighting,
+            p.detection.input_gain,
+            DetectionConfig::from(&p.detection),
+        ),
+        None => (true, 1.0, DetectionConfig::default()),
+    };
+    let alert_profile = AlertProfile::from_profile(active_profile.as_ref());
+
     let mut analyzer = Analyzer::new(AnalyzerConfig {
         sample_rate,
-        a_weighting: true,
-        input_gain: 1.0,
+        a_weighting,
+        input_gain,
     });
     let block_size = ((sample_rate / 100.0).round() as usize).max(1); // 10ms
     let mut block = vec![0.0f32; block_size];
     let emit_every = (100 / EVENT_THROTTLE_HZ).max(1);
     let mut block_counter: u32 = 0;
-    let mut engine = DetectorEngine::new(DetectionConfig::default());
+    let mut engine = DetectorEngine::new(detection_cfg);
 
     while running_flag.load(Ordering::Relaxed) {
         let available = consumer.occupied_len();
@@ -223,7 +230,7 @@ fn run_worker_loop(
 
         let engine_events = engine.process_block(out.level, out.db_smooth);
         for ev in engine_events {
-            dispatch_alert_side_effects(app, &ev, out.level);
+            dispatch_alert_side_effects(app, &alert_profile, &ev, out.level);
             emit_engine_event(app, ev);
         }
 
@@ -250,15 +257,67 @@ fn run_worker_loop(
     }
 }
 
-/// Aciona o overlay e o som reais quando o detector abre/fecha um alerta
-/// (GOAL §5/§6/§7). Os modelos visuais/sonoros usados aqui são os defaults do
-/// perfil "Madrugada" (Anexo A) até o M4 ligar a config do perfil ativo.
-fn dispatch_alert_side_effects(app: &AppHandle, event: &EngineEvent, level: u8) {
+/// Modelos visuais/sonoros + volume do perfil ativo, resolvidos uma vez no
+/// início do monitoramento (GOAL §5/§6/§7, config do perfil via M4).
+struct AlertProfile {
+    visual_model: String,
+    sound_model: SoundModel,
+    sound_volume: u8,
+    custom_sound_path: Option<std::path::PathBuf>,
+}
+
+impl AlertProfile {
+    fn from_profile(profile: Option<&crate::config::schema::Profile>) -> Self {
+        match profile {
+            Some(p) => Self {
+                visual_model: visual_model_to_str(p.visual.model),
+                sound_model: p.sound.model,
+                sound_volume: p.sound.volume,
+                custom_sound_path: p.sound.custom_path.as_ref().map(std::path::PathBuf::from),
+            },
+            None => Self {
+                visual_model: "border_pulse".into(),
+                sound_model: SoundModel::DoubleBeep,
+                sound_volume: 50,
+                custom_sound_path: None,
+            },
+        }
+    }
+}
+
+fn visual_model_to_str(model: crate::config::schema::VisualModel) -> String {
+    use crate::config::schema::VisualModel as V;
+    match model {
+        V::BorderPulse => "border_pulse",
+        V::ScreenFlash => "screen_flash",
+        V::CornerBanner => "corner_banner",
+        V::Vignette => "vignette",
+        V::ScreenDim => "screen_dim",
+        V::ShakeFrame => "shake_frame",
+        V::GiantText => "giant_text",
+        V::AngryPet => "angry_pet",
+    }
+    .to_string()
+}
+
+/// Aciona o overlay e o som reais quando o detector abre/fecha um alerta,
+/// usando os modelos e o volume configurados no perfil ativo (GOAL §5/§6/§7).
+fn dispatch_alert_side_effects(
+    app: &AppHandle,
+    profile: &AlertProfile,
+    event: &EngineEvent,
+    level: u8,
+) {
     match event {
         EngineEvent::AlertStart { intensity, .. } => {
-            alert_overlay::show_alert(app, DEFAULT_VISUAL_MODEL, *intensity, *intensity, level);
+            alert_overlay::show_alert(app, &profile.visual_model, *intensity, *intensity, level);
             if let Some(audio) = app.try_state::<AlertAudio>() {
-                let _ = audio.play(DEFAULT_SOUND_MODEL, DEFAULT_SOUND_VOLUME, *intensity, None);
+                let _ = audio.play(
+                    profile.sound_model,
+                    profile.sound_volume,
+                    *intensity,
+                    profile.custom_sound_path.clone(),
+                );
             }
         }
         EngineEvent::AlertEnd { .. } => {

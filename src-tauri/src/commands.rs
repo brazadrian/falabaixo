@@ -1,8 +1,9 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
 use crate::audio::devices::{self, AudioDevice};
 use crate::audio::AudioEngine;
+use crate::config::{store as config_store, AppConfig};
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +93,43 @@ pub fn probe_overlay_visibility(app: AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(3));
         alert_overlay::hide_alert(&app2);
     });
+}
+
+#[tauri::command]
+pub fn get_config(app: AppHandle) -> AppConfig {
+    config_store::load_or_init(&app)
+}
+
+#[tauri::command]
+pub fn set_config(app: AppHandle, patch: serde_json::Value) -> Result<AppConfig, String> {
+    config_store::apply_patch(&app, patch).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reset_config(app: AppHandle) -> Result<AppConfig, String> {
+    config_store::reset(&app).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn export_config(app: AppHandle) -> Result<String, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let target = dir.join(format!("falabaixo-export-{ts}.json"));
+    config_store::export_to(&app, &target).map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn import_config(app: AppHandle, path: String) -> Result<AppConfig, String> {
+    config_store::import_from(&app, std::path::Path::new(&path)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 pub mod alerts;
 pub mod audio;
 pub mod commands;
+pub mod config;
 pub mod constants;
 pub mod detector;
 pub mod platform;
@@ -14,10 +15,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_log::Builder::new().build())
+        .plugin(tauri_plugin_store::Builder::default().build())
         .manage(AudioEngine::default())
         .manage(AlertAudio::new())
         .setup(|app| {
             alerts::overlay::setup_overlay_window(app.handle());
+            config::store::load_or_init(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -32,6 +35,11 @@ pub fn run() {
             commands::stop_test_alert,
             commands::probe_overlay_visibility,
             commands::get_system_info,
+            commands::get_config,
+            commands::set_config,
+            commands::reset_config,
+            commands::export_config,
+            commands::import_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

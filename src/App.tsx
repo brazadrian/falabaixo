@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LevelMeter } from "./components/meter/LevelMeter";
+import { useConfigStore } from "./store/configStore";
 import { VisualModelPicker } from "./components/alerts/VisualModelPicker";
 import { SoundModelPicker } from "./components/alerts/SoundModelPicker";
 import { TestAlertButton } from "./components/alerts/TestAlertButton";
@@ -13,6 +14,11 @@ import type { SoundModel, VisualModel } from "./types/config";
 function App() {
   useAudioLevel();
   useDetectorState();
+  const loadConfig = useConfigStore((s) => s.load);
+  const saveIndicator = useConfigStore((s) => s.saveIndicator);
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
   const monitoring = useLiveStore((s) => s.monitoring);
   const setMonitoring = useLiveStore((s) => s.setMonitoring);
   const [error, setError] = useState<string | null>(null);
@@ -42,12 +48,16 @@ function App() {
           <h1 className="text-lg font-semibold">{t.appName}</h1>
           <p className="text-xs text-muted">{t.tagline}</p>
         </div>
-        <button
-          onClick={toggleMonitoring}
-          className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:border-muted"
-        >
-          {monitoring ? t.status.pause : t.status.resume}
-        </button>
+        <div className="flex items-center gap-2">
+          {saveIndicator === "saving" && <span className="text-xs text-muted">salvando…</span>}
+          {saveIndicator === "saved" && <span className="text-xs text-ok">salvo</span>}
+          <button
+            onClick={toggleMonitoring}
+            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:border-muted"
+          >
+            {monitoring ? t.status.pause : t.status.resume}
+          </button>
+        </div>
       </header>
 
       {error && (
