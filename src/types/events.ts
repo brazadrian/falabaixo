@@ -20,6 +20,13 @@ export interface DetectorStateEvent {
   since: number;
 }
 
+export interface OverlayRenderEvent {
+  intensity: number;
+  escalation: number;
+  level: number;
+  model: string;
+}
+
 export interface AppErrorEvent {
   code: string;
   message: string;

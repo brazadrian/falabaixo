@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LevelMeter } from "./components/meter/LevelMeter";
+import { VisualModelPicker } from "./components/alerts/VisualModelPicker";
+import { SoundModelPicker } from "./components/alerts/SoundModelPicker";
+import { TestAlertButton } from "./components/alerts/TestAlertButton";
 import { useAudioLevel } from "./hooks/useAudioLevel";
 import { useDetectorState } from "./hooks/useDetectorState";
 import { useLiveStore } from "./store/liveStore";
 import { getDictionary } from "./i18n";
+import type { SoundModel, VisualModel } from "./types/config";
 
 function App() {
   useAudioLevel();
@@ -12,6 +16,8 @@ function App() {
   const monitoring = useLiveStore((s) => s.monitoring);
   const setMonitoring = useLiveStore((s) => s.setMonitoring);
   const [error, setError] = useState<string | null>(null);
+  const [visualModel, setVisualModel] = useState<VisualModel>("border_pulse");
+  const [soundModel, setSoundModel] = useState<SoundModel>("double_beep");
   const t = getDictionary("pt-BR");
 
   async function toggleMonitoring() {
@@ -51,6 +57,18 @@ function App() {
       )}
 
       <LevelMeter />
+
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <h2 className="mb-3 text-sm text-muted">AVISO VISUAL</h2>
+        <VisualModelPicker value={visualModel} onChange={setVisualModel} />
+      </section>
+
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <h2 className="mb-3 text-sm text-muted">AVISO SONORO</h2>
+        <SoundModelPicker value={soundModel} volume={50} onChange={setSoundModel} />
+      </section>
+
+      <TestAlertButton visualModel={visualModel} />
     </div>
   );
 }

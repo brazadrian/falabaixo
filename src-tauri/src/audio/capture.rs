@@ -13,7 +13,13 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::analyzer::{Analyzer, AnalyzerConfig};
+use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
 use crate::detector::{DetectionConfig, DetectorEngine, EngineEvent};
+
+/// Modelo visual/sonoro padrão enquanto o M4 não liga a config real do perfil ativo.
+const DEFAULT_VISUAL_MODEL: &str = "border_pulse";
+const DEFAULT_SOUND_MODEL: SoundModel = SoundModel::DoubleBeep;
+const DEFAULT_SOUND_VOLUME: u8 = 50;
 
 const RING_CAPACITY_SAMPLES: usize = 48_000 * 2; // ~2s de margem
 const EVENT_THROTTLE_HZ: u32 = 20;
@@ -217,6 +223,7 @@ fn run_worker_loop(
 
         let engine_events = engine.process_block(out.level, out.db_smooth);
         for ev in engine_events {
+            dispatch_alert_side_effects(app, &ev, out.level);
             emit_engine_event(app, ev);
         }
 
@@ -240,6 +247,27 @@ fn run_worker_loop(
                 );
             }
         }
+    }
+}
+
+/// Aciona o overlay e o som reais quando o detector abre/fecha um alerta
+/// (GOAL §5/§6/§7). Os modelos visuais/sonoros usados aqui são os defaults do
+/// perfil "Madrugada" (Anexo A) até o M4 ligar a config do perfil ativo.
+fn dispatch_alert_side_effects(app: &AppHandle, event: &EngineEvent, level: u8) {
+    match event {
+        EngineEvent::AlertStart { intensity, .. } => {
+            alert_overlay::show_alert(app, DEFAULT_VISUAL_MODEL, *intensity, *intensity, level);
+            if let Some(audio) = app.try_state::<AlertAudio>() {
+                let _ = audio.play(DEFAULT_SOUND_MODEL, DEFAULT_SOUND_VOLUME, *intensity, None);
+            }
+        }
+        EngineEvent::AlertEnd { .. } => {
+            alert_overlay::hide_alert(app);
+            if let Some(audio) = app.try_state::<AlertAudio>() {
+                audio.stop();
+            }
+        }
+        _ => {}
     }
 }
 
