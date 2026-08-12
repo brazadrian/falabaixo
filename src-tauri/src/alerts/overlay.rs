@@ -36,6 +36,15 @@ fn fit_to_primary_monitor(window: &WebviewWindow) {
 
 pub fn show_alert(app: &AppHandle, model: &str, intensity: u32, escalation: u32, level: u8) {
     if let Some(window) = app.get_webview_window("overlay") {
+        // Reaplica nível de janela + click-through + collection behavior a cada
+        // exibição. A elevação inicial roda em `setup()`, mas a NSWindow nativa
+        // pode não estar totalmente pronta naquele instante (criação do
+        // WKWebView é assíncrona) — reforçar aqui garante que o overlay fique
+        // de fato acima de outros apps mesmo se aquela primeira tentativa não
+        // tiver pego (GOAL §6.1).
+        configure_overlay_window(&window);
+        fit_to_primary_monitor(&window);
+        let _ = window.set_always_on_top(true);
         let _ = window.show();
         let _ = app.emit(
             "overlay://render",
