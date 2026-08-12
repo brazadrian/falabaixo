@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod commands;
+pub mod detector;
 
 use audio::AudioEngine;
 

@@ -13,6 +13,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::analyzer::{Analyzer, AnalyzerConfig};
+use crate::detector::{DetectionConfig, DetectorEngine, EngineEvent};
 
 const RING_CAPACITY_SAMPLES: usize = 48_000 * 2; // ~2s de margem
 const EVENT_THROTTLE_HZ: u32 = 20;
@@ -198,7 +199,7 @@ fn run_worker_loop(
     let mut block = vec![0.0f32; block_size];
     let emit_every = (100 / EVENT_THROTTLE_HZ).max(1);
     let mut block_counter: u32 = 0;
-    let noise_floor_db = -60.0_f32;
+    let mut engine = DetectorEngine::new(DetectionConfig::default());
 
     while running_flag.load(Ordering::Relaxed) {
         let available = consumer.occupied_len();
@@ -214,8 +215,14 @@ fn run_worker_loop(
         let out = analyzer.process_block(&mut block);
         block_counter += 1;
 
+        let engine_events = engine.process_block(out.level, out.db_smooth);
+        for ev in engine_events {
+            emit_engine_event(app, ev);
+        }
+
         if block_counter.is_multiple_of(emit_every) {
-            let is_voice = out.db_smooth > noise_floor_db + 12.0;
+            let is_voice =
+                out.db_smooth > engine.noise_floor_db() + engine.config().voice_gate_offset_db;
             let is_main_visible = app
                 .get_webview_window("main")
                 .map(|w| w.is_visible().unwrap_or(false))
@@ -227,11 +234,53 @@ fn run_worker_loop(
                         level: out.level,
                         peak: out.peak,
                         db: out.db_smooth,
-                        noise_floor: noise_floor_db,
+                        noise_floor: engine.noise_floor_db(),
                         is_voice,
                     },
                 );
             }
+        }
+    }
+}
+
+fn emit_engine_event(app: &AppHandle, event: EngineEvent) {
+    match event {
+        EngineEvent::StateChanged {
+            state,
+            escalation,
+            since,
+        } => {
+            let _ = app.emit(
+                "detector://state",
+                serde_json::json!({ "state": state, "escalation": escalation, "since": since }),
+            );
+        }
+        EngineEvent::AlertStart {
+            id,
+            level,
+            intensity,
+        } => {
+            let _ = app.emit(
+                "detector://alert-start",
+                serde_json::json!({ "id": id.to_string(), "level": level, "intensity": intensity }),
+            );
+        }
+        EngineEvent::AlertEnd {
+            id,
+            duration_ms,
+            peak_level,
+        } => {
+            let _ = app.emit(
+                "detector://alert-end",
+                serde_json::json!({
+                    "id": id.to_string(),
+                    "durationMs": duration_ms,
+                    "peakLevel": peak_level,
+                }),
+            );
+        }
+        EngineEvent::FatigueWarning => {
+            let _ = app.emit("detector://fatigue-warning", serde_json::json!({}));
         }
     }
 }

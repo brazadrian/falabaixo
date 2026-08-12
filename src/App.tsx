@@ -2,11 +2,13 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LevelMeter } from "./components/meter/LevelMeter";
 import { useAudioLevel } from "./hooks/useAudioLevel";
+import { useDetectorState } from "./hooks/useDetectorState";
 import { useLiveStore } from "./store/liveStore";
 import { getDictionary } from "./i18n";
 
 function App() {
   useAudioLevel();
+  useDetectorState();
   const monitoring = useLiveStore((s) => s.monitoring);
   const setMonitoring = useLiveStore((s) => s.setMonitoring);
   const [error, setError] = useState<string | null>(null);
