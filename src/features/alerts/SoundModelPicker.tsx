@@ -15,9 +15,9 @@ import {
   Check,
   X,
 } from "lucide-react";
-import type { CustomSoundEntry, SoundModel } from "../../types/config";
-import { getDictionary } from "../../i18n";
-import { useConfigStore } from "../../store/configStore";
+import type { CustomSoundEntry, SoundModel } from "@/core/types/config";
+import { getDictionary } from "@/core/i18n";
+import { useConfigStore } from "@/core/store/configStore";
 
 interface Props {
   value: SoundModel;

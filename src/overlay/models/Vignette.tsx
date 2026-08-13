@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
-import { MAX_OPACITY } from "../../constants";
+import type { VisualModelProps } from "@/core/types/config";
+import { MAX_OPACITY } from "@/core/constants";
 
 export function Vignette({ intensity, color, reducedMotion, preview }: VisualModelProps) {
   const opacity = Math.min(0.28 + intensity * 0.08, MAX_OPACITY);

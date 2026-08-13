@@ -1,4 +1,4 @@
-import { useAppError } from "../../hooks/useAppError";
+import { useAppError } from "@/core/hooks/useAppError";
 
 export function ErrorBanner() {
   const { error, dismiss } = useAppError();

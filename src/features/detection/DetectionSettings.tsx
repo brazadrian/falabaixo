@@ -12,11 +12,11 @@ import {
   AlertTriangle,
   Info,
 } from "lucide-react";
-import { useConfigStore } from "../../store/configStore";
-import { useLiveStore } from "../../store/liveStore";
-import { CalibrationWizard } from "../setup/CalibrationWizard";
-import { formatDb, levelBand, LEVEL_MARKS, THRESHOLD_PRESETS } from "../../lib/level";
-import { getDictionary } from "../../i18n";
+import { useConfigStore } from "@/core/store/configStore";
+import { useLiveStore } from "@/core/store/liveStore";
+import { CalibrationWizard } from "@/features/setup/CalibrationWizard";
+import { formatDb, levelBand, LEVEL_MARKS, THRESHOLD_PRESETS } from "@/core/lib/level";
+import { getDictionary } from "@/core/i18n";
 
 interface ThresholdSliderProps {
   title: string;

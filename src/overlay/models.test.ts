@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VISUAL_MODELS } from "./models";
-import type { VisualModel } from "../types/config";
+import type { VisualModel } from "@/core/types/config";
 
 describe("Visual Models Verification", () => {
   const models: VisualModel[] = [

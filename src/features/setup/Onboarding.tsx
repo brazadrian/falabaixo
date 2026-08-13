@@ -2,9 +2,9 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PermissionCard } from "./PermissionCard";
 import { CalibrationWizard } from "./CalibrationWizard";
-import { usePermissions } from "../../hooks/usePermissions";
-import { useConfigStore } from "../../store/configStore";
-import { Logo } from "../brand/Logo";
+import { usePermissions } from "@/core/hooks/usePermissions";
+import { useConfigStore } from "@/core/store/configStore";
+import { Logo } from "@/core/brand/Logo";
 
 type Screen = "welcome" | "privacy" | "permission" | "calibration" | "preferences";
 

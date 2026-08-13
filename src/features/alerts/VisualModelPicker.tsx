@@ -1,6 +1,6 @@
-import { VISUAL_MODELS } from "../../overlay/models";
-import type { VisualModel } from "../../types/config";
-import { getDictionary } from "../../i18n";
+import { VISUAL_MODELS } from "@/overlay/models";
+import type { VisualModel } from "@/core/types/config";
+import { getDictionary } from "@/core/i18n";
 import { Check } from "lucide-react";
 
 interface Props {

@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
-import { MAX_OPACITY } from "../../constants";
+import type { VisualModelProps } from "@/core/types/config";
+import { MAX_OPACITY } from "@/core/constants";
 
 /** GOAL §6.3: cap de 70% de opacidade — nunca cobre a tela por completo. */
 export function ScreenDim({ intensity, reducedMotion, preview }: VisualModelProps) {

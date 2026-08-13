@@ -1,7 +1,7 @@
-import { useConfigStore } from "../../store/configStore";
-import { getDictionary } from "../../i18n";
+import { useConfigStore } from "@/core/store/configStore";
+import { getDictionary } from "@/core/i18n";
 import { Check, Monitor, Moon, Sun, Zap, Waves } from "lucide-react";
-import type { ThemeId } from "../../hooks/useTheme";
+import type { ThemeId } from "@/core/hooks/useTheme";
 
 interface ThemeOption {
   id: ThemeId;

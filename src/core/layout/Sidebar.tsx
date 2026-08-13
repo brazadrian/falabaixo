@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { Logo } from "../brand/Logo";
+import { Logo } from "@/core/brand/Logo";
 
 export interface SidebarItem {
   id: string;

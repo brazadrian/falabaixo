@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
+import type { VisualModelProps } from "@/core/types/config";
 
 /** Gato SVG inline que fica mais furioso conforme o escalonamento (GOAL §6.3, #8). */
 export function AngryPet({ intensity, escalation, reducedMotion, preview, color = "#F85149" }: VisualModelProps) {

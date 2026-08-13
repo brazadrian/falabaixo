@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useConfigStore } from "../../store/configStore";
-import { getDictionary } from "../../i18n";
-import { Logo } from "../brand/Logo";
+import { useConfigStore } from "@/core/store/configStore";
+import { getDictionary } from "@/core/i18n";
+import { Logo } from "@/core/brand/Logo";
 import { Download, RotateCcw, ShieldCheck } from "lucide-react";
 
 export function AboutSection() {

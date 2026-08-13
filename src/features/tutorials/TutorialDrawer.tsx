@@ -10,9 +10,9 @@ import {
   Search,
   CheckCircle2,
 } from "lucide-react";
-import { getDictionary } from "../../i18n";
-import type { TutorialCategory } from "../../i18n/pt-BR";
-import { OS_LABEL, usePlatform } from "../../hooks/usePlatform";
+import { getDictionary } from "@/core/i18n";
+import type { TutorialCategory } from "@/core/i18n/pt-BR";
+import { OS_LABEL, usePlatform } from "@/core/hooks/usePlatform";
 
 const TAB_ORDER: TutorialCategory[] = ["general", "alerts", "tuning", "os", "privacy"];
 

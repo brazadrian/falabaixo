@@ -1,7 +1,7 @@
 import { Mic, ExternalLink, RefreshCw, Check, X, AlertTriangle, HelpCircle } from "lucide-react";
-import { usePermissions } from "../../hooks/usePermissions";
-import { OS_LABEL, usePlatform } from "../../hooks/usePlatform";
-import { getDictionary } from "../../i18n";
+import { usePermissions } from "@/core/hooks/usePermissions";
+import { OS_LABEL, usePlatform } from "@/core/hooks/usePlatform";
+import { getDictionary } from "@/core/i18n";
 
 const STATE_LABEL: Record<string, string> = {
   granted: "Concedido",

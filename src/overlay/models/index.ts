@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { VisualModel, VisualModelProps } from "../../types/config";
+import type { VisualModel, VisualModelProps } from "@/core/types/config";
 import { BorderPulse } from "./BorderPulse";
 import { ScreenFlash } from "./ScreenFlash";
 import { CornerBanner } from "./CornerBanner";

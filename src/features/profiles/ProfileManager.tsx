@@ -1,5 +1,5 @@
-import { useConfigStore } from "../../store/configStore";
-import { getDictionary } from "../../i18n";
+import { useConfigStore } from "@/core/store/configStore";
+import { getDictionary } from "@/core/i18n";
 
 export function ProfileManager() {
   const config = useConfigStore((s) => s.config);

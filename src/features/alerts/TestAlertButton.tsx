@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { VisualModel } from "../../types/config";
+import type { VisualModel } from "@/core/types/config";
 
 interface Props {
   visualModel: VisualModel;

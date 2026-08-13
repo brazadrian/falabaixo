@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
+import type { VisualModelProps } from "@/core/types/config";
 
 interface Props extends VisualModelProps {
   text?: string;

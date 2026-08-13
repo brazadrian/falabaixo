@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
-import { MAX_OPACITY } from "../../constants";
+import type { VisualModelProps } from "@/core/types/config";
+import { MAX_OPACITY } from "@/core/constants";
 
 export function BorderPulse({ intensity, color, reducedMotion, preview }: VisualModelProps) {
   const thickness = preview ? 3 + intensity * 1.5 : 6 + intensity * 6;

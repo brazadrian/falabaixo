@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
+import type { VisualModelProps } from "@/core/types/config";
 
 export function ShakeFrame({ intensity, color, reducedMotion, preview }: VisualModelProps) {
   const amplitude = reducedMotion ? 0 : Math.min(3 + intensity * 1.8, 14);

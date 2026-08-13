@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import type { VisualModelProps } from "../../types/config";
-import { MAX_FLASH_HZ, MAX_OPACITY } from "../../constants";
+import type { VisualModelProps } from "@/core/types/config";
+import { MAX_FLASH_HZ, MAX_OPACITY } from "@/core/constants";
 
 /** GOAL §6.4: nunca opaco 100%, nunca pisca acima de 3Hz (proteção fotossensível). */
 export function ScreenFlash({ intensity, color, reducedMotion, preview }: VisualModelProps) {

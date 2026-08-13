@@ -3,8 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "framer-motion";
 import { VISUAL_MODELS } from "./models";
 import { ToastHUD, type ToastData } from "./ToastHUD";
-import type { VisualModel } from "../types/config";
-import type { OverlayRenderEvent } from "../types/events";
+import type { VisualModel } from "@/core/types/config";
+import type { OverlayRenderEvent } from "@/core/types/events";
 
 function useReducedMotionPref(): boolean {
   const [reduced, setReduced] = useState(false);
