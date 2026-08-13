@@ -9,6 +9,14 @@ pub struct AudioDevice {
     pub is_default: bool,
 }
 
+/// Nome do dispositivo de entrada padrão — a calibração guarda isso para saber
+/// que os limiares medidos pertencem a este microfone.
+pub fn default_input_device_name() -> Option<String> {
+    cpal::default_host()
+        .default_input_device()
+        .and_then(|d| d.name().ok())
+}
+
 pub fn list_input_devices() -> Vec<AudioDevice> {
     let host = cpal::default_host();
     let default_name = host.default_input_device().and_then(|d| d.name().ok());

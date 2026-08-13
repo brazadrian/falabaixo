@@ -298,8 +298,27 @@ fn run_worker_loop(
 
     let mut last_progress = Instant::now();
     let mut last_device_check = Instant::now();
+    let mut last_config_check = Instant::now();
+    let mut alert_profile = alert_profile;
+    let dbg_levels = std::env::var("FALABAIXO_DBG_LEVEL").is_ok();
+    let mut last_dbg = Instant::now();
 
     while running_flag.load(Ordering::Relaxed) {
+        // Recarrega a config periodicamente: sem isso, mexer nos limiares (ou no
+        // modelo de alerta) na UI só passava a valer depois de religar o
+        // monitoramento, porque estes valores eram lidos uma única vez.
+        if last_config_check.elapsed() > Duration::from_millis(750) {
+            last_config_check = Instant::now();
+            let cfg = crate::config::store::load_or_init(app);
+            let profile = cfg.active_profile().cloned();
+            let new_detection = match &profile {
+                Some(p) => DetectionConfig::from(&p.detection),
+                None => DetectionConfig::default(),
+            };
+            engine.set_config(new_detection);
+            alert_profile = AlertProfile::from_profile(profile.as_ref());
+        }
+
         if last_progress.elapsed() > WATCHDOG_STALL_TIMEOUT {
             log::warn!("watchdog: sem dados do stream de áudio há mais de 3s, recriando");
             return WorkerOutcome::Recoverable("stream_stuck");
@@ -334,6 +353,20 @@ fn run_worker_loop(
 
         let out = analyzer.process_block(&mut block);
         block_counter += 1;
+
+        if dbg_levels && last_dbg.elapsed() > Duration::from_millis(400) {
+            last_dbg = Instant::now();
+            let floor = engine.noise_floor_db();
+            log::info!(
+                "[nivel] level={:3} db={:7.2} piso={:7.2} voz={} estado={:?} warn={}",
+                out.level,
+                out.db_smooth,
+                floor,
+                out.db_smooth > floor + engine.config().voice_gate_offset_db,
+                engine.state(),
+                engine.config().warn_threshold
+            );
+        }
 
         let engine_events = engine.process_block(out.level, out.db_smooth);
         for ev in &engine_events {

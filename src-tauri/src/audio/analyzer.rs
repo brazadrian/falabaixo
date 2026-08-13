@@ -39,36 +39,50 @@ impl Biquad {
     }
 }
 
+/// Polos da curva A analógica (IEC 61672): f1 e f4 são duplos, f2 e f3 simples,
+/// com 4 zeros em s=0.
+const AW_F1: f64 = 20.598997;
+const AW_F2: f64 = 107.65265;
+const AW_F3: f64 = 737.86223;
+const AW_F4: f64 = 12194.217;
+
 impl AWeightingFilter {
-    /// Coeficientes pré-calculados para 48kHz (high-pass em cascata aproximando A-weighting).
-    fn new_48k() -> Self {
+    /// Projeta a cascata por transformada bilinear para a taxa de amostragem real
+    /// do dispositivo (o mic pode rodar a 44.1kHz) e normaliza para 0 dB em 1 kHz,
+    /// que é como a curva A é definida.
+    fn new(sample_rate: f32) -> Self {
+        let fs = (sample_rate as f64).max(8_000.0);
+        let k = 2.0 * fs;
+        // Cada polo analógico -2πf vira um polo digital pela bilinear; os zeros
+        // em s=0 viram zeros em z=1, ou seja (1 - 2z⁻¹ + z⁻²) por estágio.
+        let pole = |f: f64| {
+            let p = -2.0 * std::f64::consts::PI * f;
+            (k + p) / (k - p)
+        };
+        let (z1, z2, z3, z4) = (pole(AW_F1), pole(AW_F2), pole(AW_F3), pole(AW_F4));
+
+        let mut coeffs = [
+            [1.0, -2.0, 1.0, -(z1 + z1), z1 * z1],
+            [1.0, -2.0, 1.0, -(z4 + z4), z4 * z4],
+            [1.0, 0.0, 0.0, -(z2 + z3), z2 * z3],
+        ];
+
+        let gain = cascade_gain_at(&coeffs, 1_000.0, fs);
+        if gain > 0.0 {
+            for b in coeffs[0].iter_mut().take(3) {
+                *b /= gain;
+            }
+        }
+
         Self {
-            stages: [
-                Biquad {
-                    b0: 0.255_243,
-                    b1: -0.510_486,
-                    b2: 0.255_243,
-                    a1: -1.988_91,
-                    a2: 0.988_954,
-                    ..Default::default()
-                },
-                Biquad {
-                    b0: 1.0,
-                    b1: -2.0,
-                    b2: 1.0,
-                    a1: -1.977_856,
-                    a2: 0.978_030,
-                    ..Default::default()
-                },
-                Biquad {
-                    b0: 1.0,
-                    b1: -2.0,
-                    b2: 1.0,
-                    a1: -1.798_142,
-                    a2: 0.808_351,
-                    ..Default::default()
-                },
-            ],
+            stages: coeffs.map(|c| Biquad {
+                b0: c[0] as f32,
+                b1: c[1] as f32,
+                b2: c[2] as f32,
+                a1: c[3] as f32,
+                a2: c[4] as f32,
+                ..Default::default()
+            }),
         }
     }
 
@@ -79,6 +93,27 @@ impl AWeightingFilter {
         }
         y
     }
+}
+
+/// |H(e^{jω})| da cascata. Roda só no projeto do filtro, nunca no caminho de áudio.
+fn cascade_gain_at(coeffs: &[[f64; 5]; 3], freq: f64, fs: f64) -> f64 {
+    let w = 2.0 * std::f64::consts::PI * freq / fs;
+    let (sin_w, cos_w) = w.sin_cos();
+    let (zr, zi) = (cos_w, -sin_w); // z⁻¹
+    let (z2r, z2i) = (zr * zr - zi * zi, 2.0 * zr * zi); // z⁻²
+
+    let mut gain = 1.0;
+    for c in coeffs {
+        let nr = c[0] + c[1] * zr + c[2] * z2r;
+        let ni = c[1] * zi + c[2] * z2i;
+        let dr = 1.0 + c[3] * zr + c[4] * z2r;
+        let di = c[3] * zi + c[4] * z2i;
+        let den = (dr * dr + di * di).sqrt();
+        if den > 0.0 {
+            gain *= (nr * nr + ni * ni).sqrt() / den;
+        }
+    }
+    gain
 }
 
 pub struct AnalyzerConfig {
@@ -119,10 +154,11 @@ impl Analyzer {
     pub fn new(cfg: AnalyzerConfig) -> Self {
         let attack_alpha = 1.0 - (-BLOCK_MS / ATTACK_MS).exp();
         let release_alpha = 1.0 - (-BLOCK_MS / RELEASE_MS).exp();
+        let a_weight = AWeightingFilter::new(cfg.sample_rate);
         Self {
             cfg,
             dc_mean: 0.0,
-            a_weight: AWeightingFilter::new_48k(),
+            a_weight,
             smooth_db: FLOOR_DB,
             peak_hold_db: FLOOR_DB,
             peak_hold_blocks_remaining: 0,
@@ -205,6 +241,39 @@ mod tests {
             out = analyzer.process_block(&mut b);
         }
         assert!((out.db - (-3.0103)).abs() < 0.2, "db was {}", out.db);
+    }
+
+    /// Ganho real do filtro medido por RMS entrada/saída, descartando o transiente.
+    fn a_weight_gain_db(freq: f32, fs: f32) -> f32 {
+        let mut filter = AWeightingFilter::new(fs);
+        let total = fs as usize / 2;
+        let settle = fs as usize / 10;
+        let (mut sum_in, mut sum_out) = (0.0f64, 0.0f64);
+        for i in 0..total {
+            let x = (2.0 * PI * freq * i as f32 / fs).sin();
+            let y = filter.process(x);
+            if i >= settle {
+                sum_in += (x as f64) * (x as f64);
+                sum_out += (y as f64) * (y as f64);
+            }
+        }
+        let n = (total - settle) as f64;
+        (20.0 * ((sum_out / n).sqrt() / (sum_in / n).sqrt()).log10()) as f32
+    }
+
+    /// A curva A é 0 dB em 1 kHz por definição — o bug original atenuava 15 dB
+    /// aí, empurrando a fala inteira para baixo do limiar de detecção.
+    #[test]
+    fn a_weighting_matches_standard_curve() {
+        for fs in [44_100.0f32, 48_000.0] {
+            for (freq, expected) in [(125.0, -16.1), (500.0, -3.2), (1000.0, 0.0), (2000.0, 1.2)] {
+                let got = a_weight_gain_db(freq, fs);
+                assert!(
+                    (got - expected).abs() < 1.0,
+                    "fs={fs}: {freq}Hz deveria ser ~{expected}dB, foi {got}dB"
+                );
+            }
+        }
     }
 
     #[test]

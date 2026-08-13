@@ -145,6 +145,23 @@ impl DetectorEngine {
         &self.config
     }
 
+    /// Troca os parâmetros sem perder o estado corrente (piso de ruído, janela de
+    /// ocupação, alerta em curso). Necessário para que ajustar os limiares na UI
+    /// tenha efeito imediato, sem religar o monitoramento.
+    pub fn set_config(&mut self, config: DetectionConfig) {
+        self.config = config;
+        // A janela de sustentação pode ter encolhido: descarta o excedente mais
+        // antigo mantendo a contagem coerente.
+        let window_blocks = (self.config.sustain_window_ms / BLOCK_MS).max(1) as usize;
+        while self.occupancy_window.len() > window_blocks {
+            if let Some(removed) = self.occupancy_window.pop_front() {
+                if removed {
+                    self.occupancy_above_count -= 1;
+                }
+            }
+        }
+    }
+
     pub fn pause(&mut self) {
         self.transition_to(DetectorState::Paused);
     }
@@ -179,7 +196,13 @@ impl DetectorEngine {
         } else {
             self.raw_above_run_ms = 0;
         }
-        let counts_as_above = raw_above && self.raw_above_run_ms >= TRANSIENT_MIN_MS;
+
+        let transient_min = if self.config.sustain_window_ms == 0 {
+            0
+        } else {
+            TRANSIENT_MIN_MS.min(self.config.sustain_window_ms / 2)
+        };
+        let counts_as_above = raw_above && self.raw_above_run_ms >= transient_min;
 
         self.push_occupancy(counts_as_above);
 
@@ -192,7 +215,14 @@ impl DetectorEngine {
 
         match self.state {
             DetectorState::Idle => {
-                if occupancy >= self.config.occupancy_ratio {
+                let should_trigger = if self.config.sustain_window_ms == 0 {
+                    raw_above
+                } else {
+                    self.raw_above_run_ms >= self.config.sustain_window_ms
+                        || occupancy >= self.config.occupancy_ratio
+                };
+
+                if should_trigger {
                     self.escalation = 0;
                     self.ms_since_escalation_step = 0;
                     self.transition_to(DetectorState::Warning);
@@ -206,7 +236,11 @@ impl DetectorEngine {
                     .config
                     .warn_threshold
                     .saturating_sub(self.config.hysteresis);
-                if level < release_level {
+                // Encerrar também quando não há mais voz: com limiares baixos
+                // `release_level` satura em 0 e `level < 0` nunca é verdade para
+                // u8, o que prendia o detector em alerta permanente e impedia
+                // qualquer alerta futuro (que só nasce a partir de Idle).
+                if level < release_level || !is_voice {
                     self.below_release_ms += BLOCK_MS;
                 } else {
                     self.below_release_ms = 0;
@@ -467,6 +501,50 @@ mod tests {
         );
     }
 
+    /// Com o limiar baixo, `warn - hysteresis` satura em 0 e `level < 0` é
+    /// impossível para u8 — o alerta nunca liberava e o detector ficava preso em
+    /// Warning/Critical para sempre, matando todos os alertas seguintes.
+    #[test]
+    fn alert_releases_even_when_threshold_below_hysteresis() {
+        let config = DetectionConfig {
+            warn_threshold: 1,
+            hysteresis: 8,
+            ..test_config()
+        };
+        let mut engine = DetectorEngine::new(config);
+        feed_silence(&mut engine, 500);
+        feed_level(&mut engine, 90, 2200);
+        assert!(
+            matches!(engine.state(), DetectorState::Warning | DetectorState::Critical),
+            "deveria ter aberto alerta"
+        );
+
+        let events = feed_silence(&mut engine, 3000);
+        assert!(
+            events.iter().any(|e| matches!(e, EngineEvent::AlertEnd { .. })),
+            "o alerta precisa encerrar quando a pessoa para de falar"
+        );
+        assert_ne!(engine.state(), DetectorState::Critical, "não pode ficar preso");
+    }
+
+    /// Falar alto, ficar quieto e falar alto de novo tem que gerar um segundo
+    /// alerta — o sintoma relatado era "o bip só toca uma vez".
+    #[test]
+    fn second_alert_fires_after_cooldown_expires() {
+        let mut engine = DetectorEngine::new(test_config());
+        feed_silence(&mut engine, 500);
+
+        assert!(has_alert_start(&feed_level(&mut engine, 90, 2200)), "1o alerta");
+        // Silêncio suficiente para encerrar (release 1200ms) e vencer o cooldown (4000ms).
+        feed_silence(&mut engine, 6000);
+        assert_eq!(engine.state(), DetectorState::Idle, "deveria voltar para Idle");
+
+        assert!(
+            has_alert_start(&feed_level(&mut engine, 90, 2200)),
+            "2o alerta deveria disparar depois do cooldown"
+        );
+    }
+
     #[test]
     fn cooldown_blocks_immediate_second_alert() {
         let mut engine = DetectorEngine::new(test_config());
@@ -490,4 +568,44 @@ mod tests {
         );
         assert_eq!(engine.state(), DetectorState::Cooldown);
     }
+
+    #[test]
+    fn immediate_mode_triggers_instantly_on_first_block() {
+        let config = DetectionConfig {
+            sustain_window_ms: 0,
+            ..test_config()
+        };
+        let mut engine = DetectorEngine::new(config);
+        feed_silence(&mut engine, 500);
+
+        // Um único bloco de 10ms com voz alta deve acionar o alerta imediatamente em modo 0ms
+        let events = engine.process_block(90, -10.0);
+        assert!(
+            has_alert_start(&events),
+            "esperava disparo instantâneo no primeiro bloco em modo 0ms"
+        );
+        assert_eq!(engine.state(), DetectorState::Warning);
+    }
+
+    #[test]
+    fn short_sustain_window_triggers_within_configured_time() {
+        let config = DetectionConfig {
+            sustain_window_ms: 500,
+            ..test_config()
+        };
+        let mut engine = DetectorEngine::new(config);
+        feed_silence(&mut engine, 500);
+
+        // Falar por 300ms não deve disparar se configurado para 500ms com occupancy_ratio
+        let events_short = feed_level(&mut engine, 90, 200);
+        assert!(!has_alert_start(&events_short));
+
+        // Mais 350ms totalizando 550ms deve disparar
+        let events_more = feed_level(&mut engine, 90, 350);
+        assert!(
+            has_alert_start(&events_more),
+            "deveria disparar após atingir a janela de 500ms"
+        );
+    }
 }
+

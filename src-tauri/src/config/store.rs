@@ -21,7 +21,7 @@ pub enum ConfigError {
     Json(#[from] serde_json::Error),
 }
 
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

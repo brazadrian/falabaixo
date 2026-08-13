@@ -79,9 +79,15 @@ pub fn test_sound_alert(
     audio: State<AlertAudio>,
     model: SoundModel,
     volume: u8,
+    custom_path: Option<String>,
 ) -> Result<(), String> {
     audio
-        .play(model, volume, 0, None)
+        .play(
+            model,
+            volume,
+            0,
+            custom_path.map(std::path::PathBuf::from),
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -91,9 +97,31 @@ pub fn test_full_alert(
     audio: State<AlertAudio>,
     duration_ms: u64,
 ) -> Result<(), String> {
-    alert_overlay::show_alert(&app, "border_pulse", 3, 3, 90);
+    let config = config_store::load_or_init(&app);
+    let active_profile = config.active_profile();
+    let visual_model = active_profile
+        .map(|p| match p.visual.model {
+            crate::config::schema::VisualModel::BorderPulse => "border_pulse",
+            crate::config::schema::VisualModel::ScreenFlash => "screen_flash",
+            crate::config::schema::VisualModel::CornerBanner => "corner_banner",
+            crate::config::schema::VisualModel::Vignette => "vignette",
+            crate::config::schema::VisualModel::ScreenDim => "screen_dim",
+            crate::config::schema::VisualModel::ShakeFrame => "shake_frame",
+            crate::config::schema::VisualModel::GiantText => "giant_text",
+            crate::config::schema::VisualModel::AngryPet => "angry_pet",
+        })
+        .unwrap_or("border_pulse");
+    let sound_model = active_profile
+        .map(|p| p.sound.model)
+        .unwrap_or(SoundModel::DoubleBeep);
+    let sound_volume = active_profile.map(|p| p.sound.volume).unwrap_or(50);
+    let custom_sound_path = active_profile
+        .and_then(|p| p.sound.custom_path.clone())
+        .map(std::path::PathBuf::from);
+
+    alert_overlay::show_alert(&app, visual_model, 3, 3, 90);
     audio
-        .play(SoundModel::DoubleBeep, 50, 3, None)
+        .play(sound_model, sound_volume, 3, custom_sound_path)
         .map_err(|e| e.to_string())?;
     let app2 = app.clone();
     std::thread::spawn(move || {
@@ -109,14 +137,67 @@ pub fn stop_test_alert(app: AppHandle, audio: State<AlertAudio>) {
     audio.stop();
 }
 
-/// Mostra o overlay com um contador por 3s para o usuário alt-tabbar e checar
-/// se ele aparece sobre o jogo (GOAL §6.2, item 2).
+#[tauri::command]
+pub fn save_custom_sound(
+    app: AppHandle,
+    filename: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    if bytes.is_empty() {
+        return Err("O arquivo de áudio enviado está vazio".into());
+    }
+
+    // Valida se o arquivo de áudio é legível e suportado
+    let cursor = std::io::Cursor::new(bytes.clone());
+    let _ = rodio::Decoder::new(cursor).map_err(|e| {
+        format!("Formato de áudio não suportado ou arquivo corrompido (use MP3, WAV, OGG, FLAC): {e}")
+    })?;
+
+    let sounds_dir = app
+        .path()
+        .app_data_dir()
+        .or_else(|_| app.path().app_config_dir())
+        .map_err(|e| e.to_string())?
+        .join("custom_sounds");
+
+    std::fs::create_dir_all(&sounds_dir).map_err(|e| e.to_string())?;
+
+    let clean_name = std::path::Path::new(&filename)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("custom_alert.wav");
+
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let target_filename = format!("{ts}_{clean_name}");
+    let target_path = sounds_dir.join(target_filename);
+
+    std::fs::write(&target_path, &bytes).map_err(|e| format!("Falha ao salvar áudio: {e}"))?;
+
+    Ok(target_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn delete_custom_sound(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if p.exists() {
+        let _ = std::fs::remove_file(p);
+    }
+    Ok(())
+}
+
+/// Aguarda 3s para o usuário alternar para o jogo/Space em tela cheia e então
+/// exibe o overlay por 4s para validar a visibilidade (GOAL §6.2, item 2).
 #[tauri::command]
 pub fn probe_overlay_visibility(app: AppHandle) {
-    alert_overlay::show_alert(&app, "corner_banner", 3, 0, 50);
     let app2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(3));
+        alert_overlay::show_alert(&app2, "corner_banner", 3, 0, 50);
+        std::thread::sleep(std::time::Duration::from_secs(4));
         alert_overlay::hide_alert(&app2);
     });
 }
@@ -128,12 +209,32 @@ pub fn get_config(app: AppHandle) -> AppConfig {
 
 #[tauri::command]
 pub fn set_config(app: AppHandle, patch: serde_json::Value) -> Result<AppConfig, String> {
-    config_store::apply_patch(&app, patch).map_err(|e| e.to_string())
+    let cfg = config_store::apply_patch(&app, patch).map_err(|e| e.to_string())?;
+    crate::shortcuts::register_shortcuts_from_config(&app);
+    Ok(cfg)
 }
 
 #[tauri::command]
 pub fn reset_config(app: AppHandle) -> Result<AppConfig, String> {
-    config_store::reset(&app).map_err(|e| e.to_string())
+    let cfg = config_store::reset(&app).map_err(|e| e.to_string())?;
+    crate::shortcuts::register_shortcuts_from_config(&app);
+    Ok(cfg)
+}
+
+#[tauri::command]
+pub fn sync_shortcuts(app: AppHandle) {
+    crate::shortcuts::register_shortcuts_from_config(&app);
+}
+
+#[tauri::command]
+pub fn test_floating_toast(app: AppHandle) {
+    alert_overlay::show_toast(
+        &app,
+        "Notificação Flutuante Ativa",
+        Some("Avisos aparecem discretamente sobre qualquer jogo/app"),
+        "info",
+        2500,
+    );
 }
 
 #[tauri::command]
@@ -194,9 +295,32 @@ pub fn start_calibration(
     session.start_step(&app, step);
 }
 
+/// Conclui a calibração **e persiste o resultado**. Antes o cálculo era apenas
+/// devolvido para a tela: o wizard mostrava os limiares e os descartava, porque
+/// o único ponto de gravação era um callback opcional que nenhum chamador
+/// passava — então calibrar não mudava nada de fato (GOAL §12).
 #[tauri::command]
-pub fn finish_calibration(session: State<CalibrationSession>) -> Result<CalibrationResult, String> {
-    session.finish().map_err(|e| e.to_string())
+pub fn finish_calibration(
+    app: AppHandle,
+    session: State<CalibrationSession>,
+) -> Result<CalibrationResult, String> {
+    let result = session.finish().map_err(|e| e.to_string())?;
+
+    // Mutação tipada em vez de `apply_patch`: o merge de JSON substitui arrays
+    // inteiros, então um patch parcial de `profiles` apagaria nome, visual e som.
+    let mut config = config_store::load_or_init(&app);
+    let active_id = config.active_profile_id.clone();
+    if let Some(profile) = config.profiles.iter_mut().find(|p| p.id == active_id) {
+        profile.detection.warn_threshold = result.warn_threshold;
+        profile.detection.critical_threshold = result.critical_threshold;
+    }
+    config.audio.calibration.floor_db = result.floor_db;
+    config.audio.calibration.ceil_db = result.ceil_db;
+    config.audio.calibration.calibrated_at = Some(config_store::now_iso());
+    config.audio.calibration.device_name = devices::default_input_device_name();
+    config_store::save(&app, &config).map_err(|e| e.to_string())?;
+
+    Ok(result)
 }
 
 #[tauri::command]

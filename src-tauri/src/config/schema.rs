@@ -218,12 +218,24 @@ impl Default for CalibrationData {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomSoundEntry {
+    pub id: String,
+    pub name: String,
+    pub filename: String,
+    pub path: String,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioConfig {
     pub input_device_id: Option<String>,
     pub auto_follow_default_device: bool,
     pub calibration: CalibrationData,
+    #[serde(default)]
+    pub custom_sounds: Vec<CustomSoundEntry>,
 }
 
 impl Default for AudioConfig {
@@ -232,6 +244,7 @@ impl Default for AudioConfig {
             input_device_id: None,
             auto_follow_default_device: true,
             calibration: CalibrationData::default(),
+            custom_sounds: Vec::new(),
         }
     }
 }
@@ -260,6 +273,12 @@ pub struct ShortcutsConfig {
     pub toggle_pause: Option<String>,
     pub snooze_10min: Option<String>,
     pub panic_stop: Option<String>,
+    #[serde(default = "default_true_val")]
+    pub show_floating_toast: bool,
+}
+
+fn default_true_val() -> bool {
+    true
 }
 
 impl Default for ShortcutsConfig {
@@ -268,6 +287,7 @@ impl Default for ShortcutsConfig {
             toggle_pause: Some("CommandOrControl+Shift+M".into()),
             snooze_10min: Some("CommandOrControl+Shift+S".into()),
             panic_stop: Some("CommandOrControl+Shift+Escape".into()),
+            show_floating_toast: true,
         }
     }
 }

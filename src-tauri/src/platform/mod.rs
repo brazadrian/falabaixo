@@ -18,6 +18,11 @@ pub fn configure_overlay_window(window: &WebviewWindow) {
     windows::apply_overlay_window_styles(window);
 }
 
+pub fn order_front_overlay_window(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    macos::order_front_overlay(window);
+}
+
 /// GOAL §11: not_determined | restricted | denied | granted | no_device | unknown.
 pub fn check_microphone_permission() -> &'static str {
     #[cfg(target_os = "macos")]

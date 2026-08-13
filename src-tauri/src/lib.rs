@@ -31,11 +31,11 @@ pub fn run() {
         .manage(CalibrationSession::default())
         .manage(stats::StatsStore::default())
         .setup(|app| {
-            alerts::overlay::setup_overlay_window(app.handle());
             config::store::load_or_init(app.handle());
             app.state::<stats::StatsStore>().load(app.handle());
             tray::setup_tray(app.handle())?;
-            shortcuts::register_default_shortcuts(app.handle());
+            alerts::overlay::setup_overlay_window(app.handle());
+            shortcuts::register_shortcuts_from_config(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -75,67 +75,158 @@ pub fn run() {
             commands::get_stats,
             commands::clear_stats,
             commands::snooze,
+            commands::save_custom_sound,
+            commands::delete_custom_sound,
+            commands::sync_shortcuts,
+            commands::test_floating_toast,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-mod shortcuts {
-    use tauri::{AppHandle, Manager};
+pub mod shortcuts {
+    use tauri::{AppHandle, Emitter, Manager};
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-    type ShortcutHandler = fn(&AppHandle);
+    use crate::alerts::overlay as alert_overlay;
+    use crate::audio::AudioEngine;
+    use crate::config::store as config_store;
 
-    /// Atalhos globais padrão (GOAL Anexo A): togglePause, snooze10min, panicStop.
-    pub fn register_default_shortcuts(app: &AppHandle) {
-        let bindings: [(&str, ShortcutHandler); 3] = [
-            ("CommandOrControl+Shift+M", on_toggle_pause),
-            ("CommandOrControl+Shift+S", on_snooze_10),
-            ("CommandOrControl+Shift+Escape", on_panic_stop),
-        ];
+    pub fn register_shortcuts_from_config(app: &AppHandle) {
+        let global_shortcut = app.global_shortcut();
+        let _ = global_shortcut.unregister_all();
 
-        for (accel, handler) in bindings {
-            let Ok(shortcut) = accel.parse::<Shortcut>() else {
-                continue;
-            };
-            let app_handle = app.clone();
-            let _ = app
-                .global_shortcut()
-                .on_shortcut(shortcut, move |_app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        handler(&app_handle);
-                    }
-                });
+        let config = config_store::load_or_init(app);
+
+        if let Some(ref accel) = config.shortcuts.toggle_pause {
+            if !accel.trim().is_empty() {
+                if let Ok(shortcut) = accel.parse::<Shortcut>() {
+                    let app_h = app.clone();
+                    let _ = global_shortcut.on_shortcut(shortcut, move |_app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            on_toggle_pause(&app_h);
+                        }
+                    });
+                }
+            }
+        }
+
+        if let Some(ref accel) = config.shortcuts.snooze_10min {
+            if !accel.trim().is_empty() {
+                if let Ok(shortcut) = accel.parse::<Shortcut>() {
+                    let app_h = app.clone();
+                    let _ = global_shortcut.on_shortcut(shortcut, move |_app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            on_snooze_10(&app_h);
+                        }
+                    });
+                }
+            }
+        }
+
+        if let Some(ref accel) = config.shortcuts.panic_stop {
+            if !accel.trim().is_empty() {
+                if let Ok(shortcut) = accel.parse::<Shortcut>() {
+                    let app_h = app.clone();
+                    let _ = global_shortcut.on_shortcut(shortcut, move |_app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            on_panic_stop(&app_h);
+                        }
+                    });
+                }
+            }
         }
     }
 
-    fn on_toggle_pause(app: &AppHandle) {
-        use crate::audio::AudioEngine;
+    fn should_show_toast(app: &AppHandle) -> bool {
+        let config = config_store::load_or_init(app);
+        config.shortcuts.show_floating_toast
+    }
+
+    pub fn on_toggle_pause(app: &AppHandle) {
         let engine = app.state::<AudioEngine>();
+        let now_monitoring;
         if engine.is_running() {
             engine.stop();
+            now_monitoring = false;
         } else {
             let _ = engine.start(app, None);
+            now_monitoring = true;
+        }
+
+        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": now_monitoring }));
+
+        if should_show_toast(app) {
+            if now_monitoring {
+                alert_overlay::show_toast(
+                    app,
+                    "Monitoramento Ativado",
+                    Some("FalaBaixo está escutando seu microfone"),
+                    "mic",
+                    2200,
+                );
+            } else {
+                alert_overlay::show_toast(
+                    app,
+                    "Monitoramento Pausado",
+                    Some("Detecção temporariamente pausada"),
+                    "pause",
+                    2200,
+                );
+            }
         }
     }
 
-    fn on_snooze_10(app: &AppHandle) {
-        use crate::audio::AudioEngine;
+    pub fn on_snooze_10(app: &AppHandle) {
         let engine = app.state::<AudioEngine>();
         engine.stop();
+
+        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": false }));
+
+        if should_show_toast(app) {
+            alert_overlay::show_toast(
+                app,
+                "Soneca de 10 Minutos",
+                Some("Monitoramento pausado por 10 min"),
+                "snooze",
+                2500,
+            );
+        }
+
         let app2 = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(600));
             let engine = app2.state::<AudioEngine>();
             let _ = engine.start(&app2, None);
+            let _ = app2.emit("monitoring-changed", serde_json::json!({ "monitoring": true }));
+            if should_show_toast(&app2) {
+                alert_overlay::show_toast(
+                    &app2,
+                    "Soneca Finalizada",
+                    Some("Monitoramento retomado automaticamente"),
+                    "mic",
+                    2200,
+                );
+            }
         });
     }
 
-    fn on_panic_stop(app: &AppHandle) {
-        use crate::alerts::{overlay as alert_overlay, AlertAudio};
-        use crate::audio::AudioEngine;
+    pub fn on_panic_stop(app: &AppHandle) {
+        use crate::alerts::AlertAudio;
         app.state::<AudioEngine>().stop();
         alert_overlay::hide_alert(app);
         app.state::<AlertAudio>().stop();
+
+        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": false }));
+
+        if should_show_toast(app) {
+            alert_overlay::show_toast(
+                app,
+                "Parada de Emergência",
+                Some("Alertas e áudio interrompidos imediatamente"),
+                "stop",
+                2200,
+            );
+        }
     }
 }
