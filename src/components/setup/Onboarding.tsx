@@ -4,6 +4,7 @@ import { PermissionCard } from "./PermissionCard";
 import { CalibrationWizard } from "./CalibrationWizard";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useConfigStore } from "../../store/configStore";
+import { Logo } from "../brand/Logo";
 
 type Screen = "welcome" | "privacy" | "permission" | "calibration" | "preferences";
 
@@ -16,7 +17,8 @@ interface Props {
 /** Onboarding de 5 telas (GOAL §13.3). Pular é permitido em todas exceto Permissão. */
 export function Onboarding({ onFinish }: Props) {
   const [index, setIndex] = useState(0);
-  const { status } = usePermissions();
+  const permissions = usePermissions(true);
+  const { status } = permissions;
   const patch = useConfigStore((s) => s.patch);
   const screen = ORDER[index];
 
@@ -48,20 +50,20 @@ export function Onboarding({ onFinish }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 p-8">
-      <div className="w-full max-w-lg rounded-lg border border-border bg-surface p-6">
+      <div className="card w-full max-w-lg p-7">
         {screen === "welcome" && (
-          <>
-            <h2 className="text-xl font-semibold">FalaBaixo</h2>
-            <p className="mt-2 text-sm text-muted">
-              Um app leve que escuta seu microfone localmente e te avisa — com um alerta visual e
-              sonoro — quando você está falando alto demais para quem dorme por perto.
+          <div className="flex flex-col items-center text-center gap-4 py-3">
+            <Logo size="hero" showTagline={true} />
+            <p className="mt-1 text-sm text-muted max-w-sm">
+              Um app leve que escuta seu microfone localmente e te avisa com alertas visuais e
+              sonoros quando você estiver falando alto demais para quem dorme por perto.
             </p>
-          </>
+          </div>
         )}
 
         {screen === "privacy" && (
           <>
-            <h2 className="text-xl font-semibold">Privacidade</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Privacidade</h2>
             <p className="mt-2 text-sm text-muted">
               Nada é gravado. Nada sai do seu computador. Sem conta, sem internet. O áudio existe
               só em memória, por milissegundos, o tempo de calcular o volume.
@@ -71,21 +73,21 @@ export function Onboarding({ onFinish }: Props) {
 
         {screen === "permission" && (
           <>
-            <h2 className="mb-3 text-xl font-semibold">Permissão</h2>
-            <PermissionCard />
+            <h2 className="mb-4 text-xl font-semibold tracking-tight">Permissão</h2>
+            <PermissionCard permissions={permissions} />
           </>
         )}
 
         {screen === "calibration" && (
           <>
-            <h2 className="mb-3 text-xl font-semibold">Calibração</h2>
+            <h2 className="mb-4 text-xl font-semibold tracking-tight">Calibração</h2>
             <CalibrationWizard />
           </>
         )}
 
         {screen === "preferences" && (
           <>
-            <h2 className="text-xl font-semibold">Preferências rápidas</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Preferências rápidas</h2>
             <p className="mt-2 text-sm text-muted">
               Intensidade padrão: Firme (3). Modo madrugada ligado (00:00–07:00). Você pode ajustar
               tudo isso depois na tela principal.
@@ -93,9 +95,20 @@ export function Onboarding({ onFinish }: Props) {
           </>
         )}
 
-        <div className="mt-6 flex justify-between">
+        <div className="mt-7 flex items-center justify-center gap-1.5" aria-hidden>
+          {ORDER.map((s, i) => (
+            <span
+              key={s}
+              className={`h-1 rounded-full transition-all ${
+                i === index ? "w-6 bg-accent" : i < index ? "w-1.5 bg-accent/40" : "w-1.5 bg-border"
+              }`}
+            />
+          ))}
+        </div>
+
+        <div className="mt-5 flex items-center justify-between">
           {canSkip ? (
-            <button onClick={finish} className="text-sm text-muted hover:text-text">
+            <button onClick={finish} className="text-sm text-faint hover:text-text">
               Pular
             </button>
           ) : (
@@ -105,7 +118,7 @@ export function Onboarding({ onFinish }: Props) {
           {screen === "preferences" ? (
             <button
               onClick={finishAndStart}
-              className="rounded-md border border-ok px-4 py-1.5 text-sm text-ok hover:bg-ok/10"
+              className="btn-primary px-4"
             >
               Começar a monitorar
             </button>
@@ -113,7 +126,7 @@ export function Onboarding({ onFinish }: Props) {
             <button
               onClick={next}
               disabled={screen === "permission" && !permissionGranted}
-              className="rounded-md border border-border px-4 py-1.5 text-sm hover:border-muted disabled:opacity-40"
+              className="btn-ghost px-4"
             >
               Continuar
             </button>

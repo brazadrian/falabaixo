@@ -38,15 +38,15 @@ export interface VisualModelProps {
 export const DetectionConfigSchema = z.object({
   warnThreshold: z.number().min(0).max(100).default(62),
   criticalThreshold: z.number().min(0).max(100).default(80),
-  hysteresis: z.number().min(0).max(50).default(8),
-  sustainWindowMs: z.number().min(500).max(8000).default(2000),
-  occupancyRatio: z.number().min(0.1).max(1).default(0.35),
+  hysteresis: z.number().min(0).max(100).default(8),
+  sustainWindowMs: z.number().min(0).max(15000).default(2000),
+  occupancyRatio: z.number().min(0.05).max(1).default(0.35),
   releaseMs: z.number().min(0).default(1200),
   cooldownMs: z.number().min(0).default(4000),
   criticalHoldMs: z.number().min(0).default(3000),
-  voiceGateOffsetDb: z.number().default(12),
+  voiceGateOffsetDb: z.number().min(0).max(100).default(12),
   aWeighting: z.boolean().default(true),
-  inputGain: z.number().min(0.25).max(4).default(1.0),
+  inputGain: z.number().min(0.25).max(10).default(1.0),
   antiFatigue: z.boolean().default(true),
   antiFatigueCount: z.number().min(1).default(5),
 });
@@ -100,10 +100,19 @@ export const ScheduleRuleSchema = z.object({
 });
 export type ScheduleRule = z.infer<typeof ScheduleRuleSchema>;
 
+export const CustomSoundEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  filename: z.string(),
+  path: z.string(),
+  createdAt: z.string(),
+});
+export type CustomSoundEntry = z.infer<typeof CustomSoundEntrySchema>;
+
 export const AppConfigSchema = z.object({
   version: z.number().default(CONFIG_VERSION),
   locale: z.enum(["pt-BR", "en-US"]).default("pt-BR"),
-  theme: z.enum(["system", "dark", "light"]).default("dark"),
+  theme: z.enum(["system", "dark", "light", "oled", "midnight"]).default("dark"),
   monitoringEnabled: z.boolean().default(true),
   activeProfileId: z.string().default("madrugada"),
   profiles: z.array(ProfileSchema),
@@ -121,6 +130,7 @@ export const AppConfigSchema = z.object({
       calibratedAt: z.string().nullable(),
       deviceName: z.string().nullable(),
     }),
+    customSounds: z.array(CustomSoundEntrySchema).default([]),
   }),
   startup: z.object({
     launchAtLogin: z.boolean(),
@@ -128,9 +138,10 @@ export const AppConfigSchema = z.object({
     startMonitoring: z.boolean(),
   }),
   shortcuts: z.object({
-    togglePause: z.string().nullable(),
-    snooze10min: z.string().nullable(),
-    panicStop: z.string().nullable(),
+    togglePause: z.string().nullable().default("CommandOrControl+Shift+M"),
+    snooze10min: z.string().nullable().default("CommandOrControl+Shift+S"),
+    panicStop: z.string().nullable().default("CommandOrControl+Shift+Escape"),
+    showFloatingToast: z.boolean().default(true),
   }),
   stats: z.object({
     enabled: z.boolean(),

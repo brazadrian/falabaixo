@@ -6,14 +6,20 @@ import type { DetectorStateEvent } from "../types/events";
 /** Assina o evento detector://state, emitido só em mudança de estado. */
 export function useDetectorState() {
   const setDetectorState = useLiveStore((s) => s.setDetectorState);
+  const setMonitoring = useLiveStore((s) => s.setMonitoring);
 
   useEffect(() => {
-    const unlisten = listen<DetectorStateEvent>("detector://state", (event) => {
+    const unlistenState = listen<DetectorStateEvent>("detector://state", (event) => {
       setDetectorState(event.payload.state);
     });
 
+    const unlistenMonitoring = listen<{ monitoring: boolean }>("monitoring-changed", (event) => {
+      setMonitoring(event.payload.monitoring);
+    });
+
     return () => {
-      unlisten.then((f) => f());
+      unlistenState.then((f) => f());
+      unlistenMonitoring.then((f) => f());
     };
-  }, [setDetectorState]);
+  }, [setDetectorState, setMonitoring]);
 }

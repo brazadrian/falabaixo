@@ -87,7 +87,7 @@ export function CalibrationWizard({ onComplete }: Props) {
 
   if (result) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-4">
+      <div className="rounded-xl2 border border-border bg-elevated/40 p-4">
         <h3 className="font-medium">Calibração concluída</h3>
         <p className="mt-2 text-sm text-muted">
           Limiar de aviso: {result.warnThreshold} · Limiar crítico: {result.criticalThreshold}
@@ -100,7 +100,7 @@ export function CalibrationWizard({ onComplete }: Props) {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
+    <div className="rounded-xl2 border border-border bg-elevated/40 p-4">
       <h3 className="font-medium">{STEP_COPY[step].title}</h3>
       <p className="mt-1 text-sm text-muted">{STEP_COPY[step].instructions}</p>
 
@@ -122,14 +122,14 @@ export function CalibrationWizard({ onComplete }: Props) {
         {!running ? (
           <button
             onClick={runStep}
-            className="rounded-md border border-ok px-3 py-1.5 text-sm text-ok hover:bg-ok/10"
+            className="btn-primary"
           >
             Iniciar
           </button>
         ) : (
           <button
             onClick={cancel}
-            className="rounded-md border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger/10"
+            className="btn-danger"
           >
             Cancelar
           </button>

@@ -28,6 +28,7 @@ export function ScheduleEditor() {
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
+          className="accent-accent"
           checked={schedule.enabled}
           onChange={(e) => patch({ schedule: { enabled: e.target.checked } })}
         />
@@ -35,20 +36,20 @@ export function ScheduleEditor() {
       </label>
 
       {schedule.rules.map((rule) => (
-        <div key={rule.id} className="rounded-md border border-border p-3">
+        <div key={rule.id} className="rounded-xl2 border border-border bg-elevated/40 p-3">
           <div className="flex items-center gap-2 text-sm">
             <input
               type="time"
               value={rule.startTime}
               onChange={(e) => updateRule(rule.id, "startTime", e.target.value)}
-              className="rounded border border-border bg-bg px-2 py-1"
+              className="input"
             />
             <span className="text-muted">até</span>
             <input
               type="time"
               value={rule.endTime}
               onChange={(e) => updateRule(rule.id, "endTime", e.target.value)}
-              className="rounded border border-border bg-bg px-2 py-1"
+              className="input"
             />
           </div>
           <div className="mt-2 flex gap-1">
@@ -56,10 +57,10 @@ export function ScheduleEditor() {
               <button
                 key={day}
                 onClick={() => toggleDay(rule.id, day)}
-                className={`h-7 w-9 rounded text-xs ${
+                className={`h-7 w-9 rounded-lg text-xs transition-colors ${
                   rule.days.includes(day as never)
-                    ? "bg-ok/20 text-ok"
-                    : "bg-bg text-muted"
+                    ? "bg-accent/20 font-medium text-accent ring-1 ring-inset ring-accent/40"
+                    : "bg-bg text-faint hover:text-text"
                 }`}
               >
                 {label}

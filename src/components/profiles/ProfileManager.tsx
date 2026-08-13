@@ -14,18 +14,20 @@ export function ProfileManager() {
         return (
           <div
             key={profile.id}
-            className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+            className="flex items-center justify-between rounded-xl2 border border-border bg-elevated/40 px-3 py-2.5"
           >
             <div>
               <div className="text-sm font-medium">{profile.name}</div>
-              <div className="text-xs text-muted">Intensidade {profile.intensity}</div>
+              <div className="text-xs text-faint">Intensidade {profile.intensity}</div>
             </div>
             {isActive ? (
-              <span className="rounded bg-ok/10 px-2 py-1 text-xs text-ok">{t.profiles.active}</span>
+              <span className="rounded-full border border-ok/40 bg-ok/10 px-2.5 py-1 text-xs font-semibold text-ok">
+                {t.profiles.active}
+              </span>
             ) : (
               <button
                 onClick={() => patch({ activeProfileId: profile.id })}
-                className="rounded-md border border-border px-2 py-1 text-xs hover:border-muted"
+                className="btn-ghost px-2 py-1 text-xs"
               >
                 {t.profiles.activate}
               </button>
