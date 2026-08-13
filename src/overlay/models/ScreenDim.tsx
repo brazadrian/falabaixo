@@ -4,14 +4,16 @@ import { MAX_OPACITY } from "../../constants";
 
 /** GOAL §6.3: cap de 70% de opacidade — nunca cobre a tela por completo. */
 export function ScreenDim({ intensity, reducedMotion, preview }: VisualModelProps) {
-  const target = Math.min(0.15 + intensity * 0.11, MAX_OPACITY);
+  const target = Math.min(0.22 + intensity * 0.1, MAX_OPACITY);
 
   return (
     <motion.div
-      className="pointer-events-none fixed inset-0 bg-black"
+      className={`pointer-events-none inset-0 bg-black/90 ${preview ? "absolute" : "fixed"}`}
       initial={{ opacity: preview ? target * 0.6 : 0 }}
       animate={{ opacity: target }}
-      transition={reducedMotion ? { duration: 0 } : { duration: 0.8, ease: "easeInOut" }}
+      exit={{ opacity: 0 }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.6, ease: "easeInOut" }}
     />
   );
 }
+
