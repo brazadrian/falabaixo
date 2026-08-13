@@ -1,0 +1,30 @@
+name: 💡 Sugerir uma Nova Ideia / Recurso
+description: Sugira um novo recurso ou melhoria para o FalaBaixo.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adoramos novas ideias da comunidade! Conte-nos como tornar o FalaBaixo ainda melhor.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema sua sugestão resolve?
+      description: Uma explicação clara do problema ou necessidade.
+      placeholder: Ex: Seria incrível ter um novo modelo visual de alerta estilo...
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solução Proposta
+      description: Como você imagina que esse recurso deve funcionar?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas Consideradas
+      description: Você considerou alguma outra abordagem alternativa?
+    validations:
+      required: false

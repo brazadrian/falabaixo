@@ -1,0 +1,47 @@
+name: 🐛 Reportar um Bug
+description: Crie um relatório de bug para nos ajudar a melhorar o FalaBaixo.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por dedicar seu tempo para reportar um bug!
+  - type: textarea
+    id: description
+    attributes:
+      label: Descrição do Bug
+      description: Uma descrição clara e concisa do que aconteceu de errado.
+      placeholder: Ex: Quando o áudio ultrapassa o limiar com fone USB, o som do alerta...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para Reproduzir
+      description: Como podemos reproduzir esse comportamento?
+      value: |
+        1. Vá para a aba '...'
+        2. Altere a configuração para '...'
+        3. Fale no microfone e observe o erro
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema Operacional
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (Wayland)
+        - Linux (X11)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do FalaBaixo
+      placeholder: Ex: v0.1.0 ou commit hash
+    validations:
+      required: false
