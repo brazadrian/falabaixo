@@ -2,6 +2,132 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ───────────────────────────────────────────────
+   TEMA: Dark (padrão)
+   ─────────────────────────────────────────────── */
+[data-theme="dark"],
+:root {
+  --color-bg: #0F1113;
+  --color-surface: #17191D;
+  --color-elevated: #1E2126;
+  --color-border: #2A2E35;
+  --color-border-strong: #3A4048;
+  --color-text: #E8EAED;
+  --color-muted: #9AA2AC;
+  --color-faint: #6B727C;
+  --color-accent: #7C8CF8;
+  --color-accent-soft: rgba(124, 140, 248, 0.1);
+  --color-ok: #4ADE80;
+  --color-warn: #FACC15;
+  --color-danger: #F87171;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+  --shadow-pop: 0 12px 40px -12px rgba(0,0,0,.8);
+  --scrollbar-thumb: #2a2e35;
+  --scrollbar-thumb-hover: #3a4048;
+  color-scheme: dark;
+}
+
+/* ───────────────────────────────────────────────
+   TEMA: Light
+   ─────────────────────────────────────────────── */
+[data-theme="light"] {
+  --color-bg: #F5F6F8;
+  --color-surface: #FFFFFF;
+  --color-elevated: #EEF0F3;
+  --color-border: #D8DCE2;
+  --color-border-strong: #C2C8D0;
+  --color-text: #1A1D21;
+  --color-muted: #5F6872;
+  --color-faint: #8B939E;
+  --color-accent: #5B6BE8;
+  --color-accent-soft: rgba(91, 107, 232, 0.1);
+  --color-ok: #22C55E;
+  --color-warn: #EAB308;
+  --color-danger: #EF4444;
+  --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px -6px rgba(0,0,0,.08);
+  --shadow-pop: 0 8px 32px -8px rgba(0,0,0,.12);
+  --scrollbar-thumb: #C2C8D0;
+  --scrollbar-thumb-hover: #A8B0BA;
+  color-scheme: light;
+}
+
+/* ───────────────────────────────────────────────
+   TEMA: OLED (preto puro)
+   ─────────────────────────────────────────────── */
+[data-theme="oled"] {
+  --color-bg: #000000;
+  --color-surface: #0A0A0B;
+  --color-elevated: #141416;
+  --color-border: #1E1F22;
+  --color-border-strong: #2C2D32;
+  --color-text: #E8EAED;
+  --color-muted: #9AA2AC;
+  --color-faint: #6B727C;
+  --color-accent: #8B9BFF;
+  --color-accent-soft: rgba(139, 155, 255, 0.1);
+  --color-ok: #4ADE80;
+  --color-warn: #FACC15;
+  --color-danger: #F87171;
+  --shadow-card: 0 0 0 1px rgba(255,255,255,.04);
+  --shadow-pop: 0 0 0 1px rgba(255,255,255,.06);
+  --scrollbar-thumb: #1E1F22;
+  --scrollbar-thumb-hover: #2C2D32;
+  color-scheme: dark;
+}
+
+/* ───────────────────────────────────────────────
+   TEMA: Midnight (azul-marinho profundo)
+   ─────────────────────────────────────────────── */
+[data-theme="midnight"] {
+  --color-bg: #0B0E1A;
+  --color-surface: #111628;
+  --color-elevated: #181E34;
+  --color-border: #242C4A;
+  --color-border-strong: #323D60;
+  --color-text: #E0E4F0;
+  --color-muted: #8E96B8;
+  --color-faint: #5C6488;
+  --color-accent: #6E8EFF;
+  --color-accent-soft: rgba(110, 142, 255, 0.12);
+  --color-ok: #4ADE80;
+  --color-warn: #FACC15;
+  --color-danger: #F87171;
+  --shadow-card: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px -12px rgba(0,0,0,.7);
+  --shadow-pop: 0 12px 40px -12px rgba(0,0,0,.9);
+  --scrollbar-thumb: #242C4A;
+  --scrollbar-thumb-hover: #323D60;
+  color-scheme: dark;
+}
+
+/* ───────────────────────────────────────────────
+   TEMA: System (segue o OS)
+   Herda do :root (dark) mas troca para light via media query.
+   ─────────────────────────────────────────────── */
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    --color-bg: #F5F6F8;
+    --color-surface: #FFFFFF;
+    --color-elevated: #EEF0F3;
+    --color-border: #D8DCE2;
+    --color-border-strong: #C2C8D0;
+    --color-text: #1A1D21;
+    --color-muted: #5F6872;
+    --color-faint: #8B939E;
+    --color-accent: #5B6BE8;
+    --color-accent-soft: rgba(91, 107, 232, 0.1);
+    --color-ok: #22C55E;
+    --color-warn: #EAB308;
+    --color-danger: #EF4444;
+    --shadow-card: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px -6px rgba(0,0,0,.08);
+    --shadow-pop: 0 8px 32px -8px rgba(0,0,0,.12);
+    --scrollbar-thumb: #C2C8D0;
+    --scrollbar-thumb-hover: #A8B0BA;
+    color-scheme: light;
+  }
+}
+
+/* ─── Globais ─── */
+
 html,
 body,
 #root {
@@ -9,12 +135,86 @@ body,
 }
 
 body {
-  background: #0e1116;
-  color: #e6edf3;
+  background: var(--color-bg);
+  color: var(--color-text);
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Transição suave ao trocar de tema */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition: background-color 0.35s ease,
+              color 0.25s ease,
+              border-color 0.3s ease,
+              box-shadow 0.3s ease !important;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  /* Foco visível e consistente em todo o app. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border: 2px solid var(--color-bg);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+}
+
+@layer components {
+  /* Botões: uma linguagem única para o app inteiro. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm
+      font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply btn border border-border bg-elevated text-text hover:border-borderStrong hover:bg-surface;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-[#0F1113] hover:opacity-90;
+  }
+  .btn-danger {
+    @apply btn border border-danger text-danger hover:bg-elevated;
+  }
+  .card {
+    @apply rounded-xl2 border border-border bg-surface shadow-card;
+  }
+  .input {
+    @apply rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text
+      transition-colors placeholder:text-faint hover:border-borderStrong;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-border bg-elevated
+      px-2 py-0.5 text-xs text-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
