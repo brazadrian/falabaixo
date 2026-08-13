@@ -70,10 +70,14 @@ Baixe a versão estável mais recente na página de **[Releases](https://github.
 
 ### 🪟 Windows (10 / 11)
 - **Instalador Oficial (`.msi` / `.exe`)**: Baixe o instalador e execute com um clique.
-- **Portátil (`falabaixo-portable.exe`)**: Execute diretamente sem necessidade de instalação.
+- Se o Windows SmartScreen exibir o aviso azul, clique em **Mais informações → Executar assim mesmo**.
 
 ### 🍏 macOS (Apple Silicon & Intel)
-- **Instalador `.dmg`**: Arraste para a pasta `Applications`.
+- **Instalador `.dmg`**: Abra o `.dmg` e arraste para `Applications`.
+- **Dica de Segurança do macOS**: Por ser um projeto open source sem certificado pago da Apple ($99/ano), se o Gatekeeper mostrar o aviso *"está danificado"* ou *"desenvolvedor não verificado"*, basta rodar no Terminal:
+  ```bash
+  xattr -cr /Applications/FalaBaixo.app
+  ```
 - Conceda a permissão de microfone em *Ajustes do Sistema → Privacidade e Segurança → Microfone*.
 
 ### 🐧 Linux

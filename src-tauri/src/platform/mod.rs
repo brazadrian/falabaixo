@@ -21,6 +21,8 @@ pub fn configure_overlay_window(window: &WebviewWindow) {
 pub fn order_front_overlay_window(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     macos::order_front_overlay(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 
 /// GOAL §11: not_determined | restricted | denied | granted | no_device | unknown.

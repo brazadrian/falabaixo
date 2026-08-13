@@ -61,3 +61,28 @@ O FalaBaixo nunca falha em silêncio: se o `config.json` estiver
 corrompido/ilegível, ele é renomeado para
 `config.corrupt-<timestamp>.json` na mesma pasta, um novo arquivo com os
 padrões é criado, e um banner avisa que isso aconteceu.
+
+## macOS: "FalaBaixo está danificado e não pode ser aberto" ou "Desenvolvedor não verificado"
+
+Como o FalaBaixo é um projeto open source gratuito e independente sem certificado anual pago da Apple ($99/ano), o recurso de segurança Gatekeeper do macOS adiciona uma flag de quarentena a arquivos baixados da internet.
+
+### Como resolver no macOS:
+Abra o **Terminal** e execute o comando abaixo:
+
+```bash
+# Se você moveu para a pasta Aplicativos:
+xattr -cr /Applications/FalaBaixo.app
+
+# Ou se o app está na sua pasta Downloads:
+xattr -cr ~/Downloads/FalaBaixo.app
+```
+
+Em seguida, abra o app normalmente. Esse comando remove a flag de quarentena imposta pelo navegador.
+
+---
+
+## Windows: Aviso do SmartScreen ("Windows protegeu seu computador")
+
+No Windows, ao abrir instaladores de projetos novos, o SmartScreen pode exibir uma janela azul.
+- Clique em **"Mais informações"**
+- Em seguida clique em **"Executar assim mesmo"**

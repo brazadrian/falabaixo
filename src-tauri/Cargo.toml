@@ -1,6 +1,6 @@
 [package]
 name = "falabaixo"
-version = "0.1.0"
+version = "0.1.1"
 description = "FalaBaixo — monitor de volume de voz para quem joga de fone à noite"
 authors = ["jcbarros"]
 edition = "2021"

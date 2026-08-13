@@ -11,7 +11,7 @@ pub fn apply_overlay_window_styles(window: &WebviewWindow) {
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
-    apply_styles(hwnd);
+    apply_styles(HWND(hwnd.0 as _));
 }
 
 fn apply_styles(hwnd: HWND) {
