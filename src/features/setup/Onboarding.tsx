@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PermissionCard } from "./PermissionCard";
 import { CalibrationWizard } from "./CalibrationWizard";
+import { MicrophonePicker } from "@/features/audio/MicrophonePicker";
 import { usePermissions } from "@/core/hooks/usePermissions";
 import { useConfigStore } from "@/core/store/configStore";
 import { Logo } from "@/core/brand/Logo";
@@ -17,6 +18,7 @@ interface Props {
 /** Onboarding de 5 telas (GOAL §13.3). Pular é permitido em todas exceto Permissão. */
 export function Onboarding({ onFinish }: Props) {
   const [index, setIndex] = useState(0);
+  const [startError, setStartError] = useState<string | null>(null);
   const permissions = usePermissions(true);
   const { status } = permissions;
   const patch = useConfigStore((s) => s.patch);
@@ -40,7 +42,11 @@ export function Onboarding({ onFinish }: Props) {
     try {
       await invoke("start_monitoring");
     } catch (e) {
+      // Sem isso o onboarding terminava "com sucesso" mesmo quando o
+      // microfone não abria, e o app caía na tela principal mudo.
       console.error("falha ao iniciar monitoramento no onboarding", e);
+      setStartError(String(e));
+      return;
     }
     onFinish();
   }
@@ -75,6 +81,11 @@ export function Onboarding({ onFinish }: Props) {
           <>
             <h2 className="mb-4 text-xl font-semibold tracking-tight">Permissão</h2>
             <PermissionCard permissions={permissions} />
+            {/* Escolher o mic certo aqui evita calibrar pelo dispositivo errado
+                no passo seguinte. */}
+            <div className="mt-4">
+              <MicrophonePicker />
+            </div>
           </>
         )}
 
@@ -93,6 +104,13 @@ export function Onboarding({ onFinish }: Props) {
               tudo isso depois na tela principal.
             </p>
           </>
+        )}
+
+        {startError && (
+          <p className="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            Não consegui abrir o microfone: {startError}. Volte ao passo de permissão, confira o
+            dispositivo escolhido e tente de novo.
+          </p>
         )}
 
         <div className="mt-7 flex items-center justify-center gap-1.5" aria-hidden>

@@ -35,6 +35,14 @@ parking_lot = "0.12"
 ringbuf = "0.4"
 thiserror = "2"
 log = "0.4"
+# Só para consultar o GitHub Releases e baixar o instalador (src/updater.rs).
+# `rustls-tls` evita depender do OpenSSL do sistema no CI de três plataformas.
+reqwest = { version = "0.12", default-features = false, features = [
+  "json",
+  "rustls-tls",
+  "charset",
+  "http2",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.5"

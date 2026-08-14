@@ -15,6 +15,7 @@ import {
 import { useConfigStore } from "@/core/store/configStore";
 import { useLiveStore } from "@/core/store/liveStore";
 import { CalibrationWizard } from "@/features/setup/CalibrationWizard";
+import { MicrophonePicker } from "@/features/audio/MicrophonePicker";
 import { formatDb, levelBand, LEVEL_MARKS, THRESHOLD_PRESETS } from "@/core/lib/level";
 import { getDictionary } from "@/core/i18n";
 
@@ -237,6 +238,10 @@ export function DetectionSettings() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* 0. Escolha e teste do microfone — antes de qualquer limiar, o app
+          precisa estar ouvindo o dispositivo certo. */}
+      <MicrophonePicker />
+
       {/* 1. Medidor e status ao vivo com indicador visual */}
       <div className="flex flex-col gap-2 rounded-xl border border-border bg-elevated/40 p-4">
         <div className="flex items-center justify-between gap-3">

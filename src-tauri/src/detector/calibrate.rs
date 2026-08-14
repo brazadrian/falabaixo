@@ -199,11 +199,16 @@ impl CalibrationSession {
 
         let app = app.clone();
         let duration_ms = step_duration_ms(step);
+        // Calibrar por um microfone e monitorar por outro produziria limiares
+        // que não valem para nada — use o mesmo dispositivo da captura.
+        let device_id = crate::audio::configured_input_device(&app);
 
         std::thread::spawn(move || {
-            let Ok((stream, sample_rate, mut consumer)) = build_and_play(None) else {
+            let Ok(input) = build_and_play(device_id) else {
                 return;
             };
+            let (stream, sample_rate, mut consumer) =
+                (input.stream, input.sample_rate, input.consumer);
             let mut analyzer = Analyzer::new(AnalyzerConfig {
                 sample_rate,
                 a_weighting: true,

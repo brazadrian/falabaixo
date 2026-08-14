@@ -36,23 +36,34 @@ fn apply_styles(hwnd: HWND) {
 
 /// Windows não tem uma API de prompt como o macOS (GOAL §11.2). A estratégia
 /// é tentar abrir o stream e classificar o erro do WASAPI.
+///
+/// A checagem precisa **abrir o stream de verdade**. `default_input_config()`
+/// só faz `GetMixFormat`, que responde mesmo com o microfone bloqueado nas
+/// configurações de privacidade — o gate do Windows é o `IAudioClient::
+/// Initialize`, que só acontece no `build_input_stream`. Por isso a versão
+/// anterior devolvia "granted" em máquina bloqueada e o app dizia que estava
+/// tudo certo enquanto não capturava nada.
 pub fn check_microphone_permission() -> &'static str {
-    use cpal::traits::{DeviceTrait, HostTrait};
-    let host = cpal::default_host();
-    let Some(device) = host.default_input_device() else {
-        return "no_device";
-    };
-    match device.default_input_config() {
+    // `cpal::Stream` não é `Send`: abre e fecha dentro de uma thread própria.
+    // Reusa o mesmo caminho da captura para não divergir de formato/dispositivo.
+    std::thread::spawn(|| match crate::audio::capture::build_and_play(None) {
         Ok(_) => "granted",
+        Err(crate::audio::capture::CaptureError::NoDevice) => "no_device",
         Err(e) => {
             let msg = e.to_string().to_lowercase();
-            if msg.contains("access") || msg.contains("denied") || msg.contains("permission") {
+            if msg.contains("access")
+                || msg.contains("denied")
+                || msg.contains("permission")
+                || msg.contains("0x80070005")
+            {
                 "denied"
             } else {
                 "unknown"
             }
         }
-    }
+    })
+    .join()
+    .unwrap_or("unknown")
 }
 
 /// Sem API de prompt: o "pedido" é o mesmo que checar (GOAL §11.2).

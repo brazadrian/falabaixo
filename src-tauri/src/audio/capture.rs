@@ -22,6 +22,20 @@ const EVENT_THROTTLE_HZ: u32 = 20;
 const WATCHDOG_STALL_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 const RETRY_BACKOFF: Duration = Duration::from_secs(2);
+/// Precisa cobrir todas as tentativas de `supervise` + margem, senão `start`
+/// desiste antes de receber o erro real e reporta um genérico no lugar.
+const START_READY_TIMEOUT: Duration = Duration::from_secs(
+    (MAX_CONSECUTIVE_FAILURES as u64) * 2 + 4, // RETRY_BACKOFF é 2s
+);
+/// Abaixo disso o bloco é zero binário, não "ambiente quieto": um quarto em
+/// silêncio com o mic aberto fica na casa dos -70 dBFS.
+const DIGITAL_SILENCE_DB: f32 = -110.0;
+const SILENCE_ALERT_AFTER: Duration = Duration::from_secs(10);
+const SILENT_INPUT_MESSAGE: &str =
+    "O microfone está aberto mas não chega nenhum som (silêncio absoluto). \
+     Confira se o dispositivo selecionado em Detecção é o certo e, no Windows, \
+     se 'Permitir que os aplicativos da área de trabalho acessem o microfone' \
+     está ligado em Configurações › Privacidade › Microfone.";
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -90,7 +104,10 @@ impl AudioEngine {
         });
 
         // Espera a thread confirmar que o stream abriu antes de devolver ao caller.
-        match ready_rx.recv_timeout(Duration::from_secs(5)) {
+        // A janela precisa cobrir todas as tentativas do supervisor: com 5s fixos
+        // o `recv` estourava antes de `supervise` reportar a causa real, e o erro
+        // que chegava na UI era sempre "nenhum dispositivo de entrada encontrado".
+        match ready_rx.recv_timeout(START_READY_TIMEOUT) {
             Ok(Ok(())) => {
                 *guard = Some(RunningEngine {
                     running_flag,
@@ -123,26 +140,53 @@ impl AudioEngine {
 
 pub type SampleConsumer = ringbuf::HeapCons<f32>;
 
+/// Stream de entrada aberto e tocando, com os metadados que o dispositivo
+/// realmente negociou. Sem isso não dá para diagnosticar "abriu mas não vem
+/// som": o formato/rate/nome efetivos ficavam invisíveis para a UI e o log.
+pub struct OpenInput {
+    pub stream: cpal::Stream,
+    pub sample_rate: f32,
+    pub channels: u16,
+    pub sample_format: String,
+    pub device_name: String,
+    pub consumer: SampleConsumer,
+}
+
 /// Exposto para `detector::calibrate`, que precisa de um stream de entrada
 /// cru sem passar pelo `AudioEngine`/detector (a calibração roda antes ou
 /// independentemente do monitoramento).
-pub fn build_and_play(
-    device_id: Option<String>,
-) -> Result<(cpal::Stream, f32, SampleConsumer), CaptureError> {
+///
+/// `device_id` é o nome do dispositivo salvo na config. Se ele não existir mais
+/// (fone USB desconectado, driver renomeado), cai para o padrão do sistema em
+/// vez de falhar: ficar sem monitoramento é pior que monitorar pelo mic errado.
+pub fn build_and_play(device_id: Option<String>) -> Result<OpenInput, CaptureError> {
     let host = cpal::default_host();
-    let device = match device_id {
-        Some(id) => host
+    let device = match device_id.as_deref() {
+        Some(id) => match host
             .input_devices()?
             .find(|d| d.name().map(|n| n == id).unwrap_or(false))
-            .ok_or(CaptureError::NoDevice)?,
+        {
+            Some(d) => d,
+            None => {
+                log::warn!(
+                    "dispositivo de entrada '{id}' não encontrado; usando o padrão do sistema"
+                );
+                host.default_input_device().ok_or(CaptureError::NoDevice)?
+            }
+        },
         None => host.default_input_device().ok_or(CaptureError::NoDevice)?,
     };
 
+    let device_name = device.name().unwrap_or_else(|_| "desconhecido".into());
     let supported = device.default_input_config()?;
     let sample_format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
     let channels = config.channels as usize;
     let sample_rate = config.sample_rate.0 as f32;
+
+    log::info!(
+        "abrindo entrada '{device_name}' — {sample_rate} Hz, {channels} canal(is), formato {sample_format:?}"
+    );
 
     let ring = HeapRb::<f32>::new(RING_CAPACITY_SAMPLES);
     let (mut producer, consumer) = ring.split();
@@ -180,7 +224,14 @@ pub fn build_and_play(
     };
     stream.play()?;
 
-    Ok((stream, sample_rate, consumer))
+    Ok(OpenInput {
+        stream,
+        sample_rate,
+        channels: channels as u16,
+        sample_format: format!("{sample_format:?}"),
+        device_name,
+        consumer,
+    })
 }
 
 /// Por que um bloco de nível não disparou nesse ciclo do worker.
@@ -206,14 +257,15 @@ fn supervise(
 
     while running_flag.load(Ordering::Relaxed) {
         match build_and_play(device_id.clone()) {
-            Ok((stream, sample_rate, mut consumer)) => {
+            Ok(mut input) => {
                 consecutive_failures = 0;
                 if !ready_sent {
                     let _ = ready_tx.send(Ok(()));
                     ready_sent = true;
                 }
-                let outcome = run_worker_loop(app, running_flag, sample_rate, &mut consumer);
-                drop(stream);
+                let sample_rate = input.sample_rate;
+                let outcome = run_worker_loop(app, running_flag, sample_rate, &mut input.consumer);
+                drop(input.stream);
 
                 match outcome {
                     WorkerOutcome::Stopped => return,
@@ -302,6 +354,12 @@ fn run_worker_loop(
     let mut alert_profile = alert_profile;
     let dbg_levels = std::env::var("FALABAIXO_DBG_LEVEL").is_ok();
     let mut last_dbg = Instant::now();
+    // Silêncio digital: o stream entrega blocos, mas todos zerados. É o sintoma
+    // do Windows bloqueando o microfone pela privacidade (ele devolve silêncio em
+    // vez de erro) e do dispositivo errado estar selecionado. Sem esse aviso a
+    // falha é invisível: nenhum erro aparece e o medidor só fica parado no zero.
+    let mut silent_since: Option<Instant> = None;
+    let mut silence_reported = false;
 
     while running_flag.load(Ordering::Relaxed) {
         // Recarrega a config periodicamente: sem isso, mexer nos limiares (ou no
@@ -353,6 +411,18 @@ fn run_worker_loop(
 
         let out = analyzer.process_block(&mut block);
         block_counter += 1;
+
+        if out.db <= DIGITAL_SILENCE_DB {
+            let since = *silent_since.get_or_insert_with(Instant::now);
+            if !silence_reported && since.elapsed() > SILENCE_ALERT_AFTER {
+                silence_reported = true;
+                log::warn!("entrada de áudio em silêncio digital há mais de 10s");
+                emit_error(app, "silent_input", SILENT_INPUT_MESSAGE, false);
+            }
+        } else {
+            silent_since = None;
+            silence_reported = false;
+        }
 
         if dbg_levels && last_dbg.elapsed() > Duration::from_millis(400) {
             last_dbg = Instant::now();

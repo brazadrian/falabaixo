@@ -41,11 +41,14 @@ import { ShortcutsSection } from "@/features/shortcuts/ShortcutsSection";
 import { ThemeSection } from "@/features/appearance/ThemeSection";
 import { TutorialDrawer } from "@/features/tutorials/TutorialDrawer";
 import { AboutSection } from "@/features/about/AboutSection";
+import { UpdateBanner } from "@/features/updates/UpdateBanner";
+import { useUpdater } from "@/features/updates/useUpdater";
 
 export function App() {
   useAudioLevel();
   useDetectorState();
   useTheme();
+  const updater = useUpdater();
 
   const loadConfig = useConfigStore((s) => s.load);
   const saveIndicator = useConfigStore((s) => s.saveIndicator);
@@ -112,6 +115,15 @@ export function App() {
 
         <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
           <ErrorBanner />
+          <UpdateBanner
+            info={updater.info}
+            phase={updater.phase}
+            progress={updater.progress}
+            error={updater.error}
+            dismissed={updater.dismissed}
+            onDismiss={updater.dismiss}
+            onInstall={updater.install}
+          />
 
           {/* Roteador de Telas e Funcionalidades */}
           {activeTab === "now" && <CockpitView onNavigate={setActiveTab} />}
@@ -242,7 +254,7 @@ export function App() {
               title={t.sections.aboutTitle}
               description={t.sections.aboutDesc}
             >
-              <AboutSection />
+              <AboutSection updater={updater} />
             </Section>
           )}
         </main>

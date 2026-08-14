@@ -7,6 +7,7 @@ pub mod detector;
 pub mod platform;
 pub mod stats;
 pub mod tray;
+pub mod updater;
 
 use alerts::AlertAudio;
 use audio::AudioEngine;
@@ -31,11 +32,30 @@ pub fn run() {
         .manage(CalibrationSession::default())
         .manage(stats::StatsStore::default())
         .setup(|app| {
-            config::store::load_or_init(app.handle());
+            let config = config::store::load_or_init(app.handle());
             app.state::<stats::StatsStore>().load(app.handle());
             tray::setup_tray(app.handle())?;
             alerts::overlay::setup_overlay_window(app.handle());
             shortcuts::register_shortcuts_from_config(app.handle());
+
+            // `startup.startMonitoring` era config morta: ninguém ligava o
+            // motor na inicialização, então o app abria sempre pausado e só
+            // capturava depois de o usuário clicar em "Retomar".
+            if config.onboarding_completed && config.startup.start_monitoring {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let device = audio::configured_input_device(&handle);
+                    if let Err(e) = handle.state::<AudioEngine>().start(&handle, device) {
+                        log::error!("falha ao iniciar o monitoramento na inicialização: {e}");
+                    } else {
+                        let _ = tauri::Emitter::emit(
+                            &handle,
+                            "monitoring-changed",
+                            serde_json::json!({ "monitoring": true }),
+                        );
+                    }
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -54,6 +74,12 @@ pub fn run() {
             commands::get_monitoring_state,
             commands::list_input_devices,
             commands::list_output_devices,
+            commands::set_input_device,
+            commands::test_input_device,
+            commands::get_app_version,
+            updater::check_for_update,
+            updater::download_update,
+            updater::install_update,
             commands::test_visual_alert,
             commands::test_sound_alert,
             commands::test_full_alert,
@@ -150,11 +176,15 @@ pub mod shortcuts {
             engine.stop();
             now_monitoring = false;
         } else {
-            let _ = engine.start(app, None);
+            let device = crate::audio::configured_input_device(app);
+            let _ = engine.start(app, device);
             now_monitoring = true;
         }
 
-        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": now_monitoring }));
+        let _ = app.emit(
+            "monitoring-changed",
+            serde_json::json!({ "monitoring": now_monitoring }),
+        );
 
         if should_show_toast(app) {
             if now_monitoring {
@@ -181,7 +211,10 @@ pub mod shortcuts {
         let engine = app.state::<AudioEngine>();
         engine.stop();
 
-        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": false }));
+        let _ = app.emit(
+            "monitoring-changed",
+            serde_json::json!({ "monitoring": false }),
+        );
 
         if should_show_toast(app) {
             alert_overlay::show_toast(
@@ -197,8 +230,12 @@ pub mod shortcuts {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(600));
             let engine = app2.state::<AudioEngine>();
-            let _ = engine.start(&app2, None);
-            let _ = app2.emit("monitoring-changed", serde_json::json!({ "monitoring": true }));
+            let device = crate::audio::configured_input_device(&app2);
+            let _ = engine.start(&app2, device);
+            let _ = app2.emit(
+                "monitoring-changed",
+                serde_json::json!({ "monitoring": true }),
+            );
             if should_show_toast(&app2) {
                 alert_overlay::show_toast(
                     &app2,
@@ -217,7 +254,10 @@ pub mod shortcuts {
         alert_overlay::hide_alert(app);
         app.state::<AlertAudio>().stop();
 
-        let _ = app.emit("monitoring-changed", serde_json::json!({ "monitoring": false }));
+        let _ = app.emit(
+            "monitoring-changed",
+            serde_json::json!({ "monitoring": false }),
+        );
 
         if should_show_toast(app) {
             alert_overlay::show_toast(

@@ -1,8 +1,8 @@
 use tauri::{AppHandle, Manager, State};
 
 use crate::alerts::{overlay as alert_overlay, AlertAudio, SoundModel};
-use crate::audio::devices::{self, AudioDevice};
-use crate::audio::AudioEngine;
+use crate::audio::devices::{self, AudioDevice, InputProbe};
+use crate::audio::{configured_input_device, AudioEngine};
 use crate::config::{store as config_store, AppConfig};
 use crate::detector::{CalibrationResult, CalibrationSession, CalibrationStep};
 use crate::platform;
@@ -16,7 +16,8 @@ pub struct DetectorSnapshot {
 
 #[tauri::command]
 pub fn start_monitoring(app: AppHandle, engine: State<AudioEngine>) -> Result<(), String> {
-    engine.start(&app, None).map_err(|e| e.to_string())
+    let device = configured_input_device(&app);
+    engine.start(&app, device).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -32,7 +33,8 @@ pub fn snooze(app: AppHandle, engine: State<'_, AudioEngine>, minutes: u64) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(minutes * 60));
         let engine = app2.state::<AudioEngine>();
-        let _ = engine.start(&app2, None);
+        let device = configured_input_device(&app2);
+        let _ = engine.start(&app2, device);
     });
 }
 
@@ -62,6 +64,52 @@ pub fn list_input_devices() -> Vec<AudioDevice> {
 #[tauri::command]
 pub fn list_output_devices() -> Vec<AudioDevice> {
     devices::list_output_devices()
+}
+
+/// Troca o microfone e **reabre o stream na hora** se já estiver monitorando.
+/// Só gravar na config não bastaria: o `AudioEngine` resolve o dispositivo uma
+/// única vez, no `start`, então a escolha só valeria no próximo religamento.
+#[tauri::command]
+pub fn set_input_device(
+    app: AppHandle,
+    engine: State<AudioEngine>,
+    device_id: Option<String>,
+) -> Result<AppConfig, String> {
+    let follow_default = device_id
+        .as_ref()
+        .map(|d| d.trim().is_empty())
+        .unwrap_or(true);
+    let config = config_store::apply_patch(
+        &app,
+        serde_json::json!({
+            "audio": {
+                "inputDeviceId": if follow_default { serde_json::Value::Null } else { serde_json::json!(device_id) },
+                "autoFollowDefaultDevice": follow_default,
+            }
+        }),
+    )
+    .map_err(|e| e.to_string())?;
+
+    if engine.is_running() {
+        engine.stop();
+        engine
+            .start(&app, crate::audio::configured_input_device(&app))
+            .map_err(|e| e.to_string())?;
+    }
+
+    Ok(config)
+}
+
+/// Abre o microfone por alguns segundos e devolve o que realmente chegou.
+/// É o comando que separa "não tenho permissão" de "escolhi o mic errado".
+#[tauri::command]
+pub fn test_input_device(device_id: Option<String>, duration_ms: Option<u64>) -> InputProbe {
+    devices::probe_input(device_id, duration_ms.unwrap_or(2500))
+}
+
+#[tauri::command]
+pub fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
 #[tauri::command]
@@ -317,7 +365,8 @@ pub fn finish_calibration(
     config.audio.calibration.floor_db = result.floor_db;
     config.audio.calibration.ceil_db = result.ceil_db;
     config.audio.calibration.calibrated_at = Some(config_store::now_iso());
-    config.audio.calibration.device_name = devices::default_input_device_name();
+    config.audio.calibration.device_name =
+        configured_input_device(&app).or_else(devices::default_input_device_name);
     config_store::save(&app, &config).map_err(|e| e.to_string())?;
 
     Ok(result)

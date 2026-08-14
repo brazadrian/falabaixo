@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   Users,
@@ -31,6 +32,7 @@ export function CockpitView({ onNavigate }: Props) {
   const monitoring = useLiveStore((s) => s.monitoring);
   const setMonitoring = useLiveStore((s) => s.setMonitoring);
   const detectorState = useLiveStore((s) => s.detectorState);
+  const [startError, setStartError] = useState<string | null>(null);
 
   const t = getDictionary("pt-BR");
   const activeProfile = config?.profiles.find((p) => p.id === config.activeProfileId);
@@ -62,6 +64,7 @@ export function CockpitView({ onNavigate }: Props) {
   const isImmediate = sustainMs === 0;
 
   async function toggleMonitoring() {
+    setStartError(null);
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       if (monitoring) {
@@ -71,8 +74,11 @@ export function CockpitView({ onNavigate }: Props) {
         await invoke("start_monitoring");
         setMonitoring(true);
       }
-    } catch {
-      // Ignorar em preview web
+    } catch (e) {
+      // O `catch` vazio anterior engolia a falha real de abrir o microfone: o
+      // botão simplesmente não virava e nenhum erro aparecia em lugar nenhum.
+      console.error("falha ao alternar o monitoramento", e);
+      setStartError(String(e));
     }
   }
 
@@ -124,6 +130,13 @@ export function CockpitView({ onNavigate }: Props) {
             </button>
           </div>
         </div>
+
+        {startError && (
+          <p className="relative z-10 mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            Não consegui abrir o microfone: {startError}. Confira o dispositivo selecionado em
+            Detecção e as permissões do sistema.
+          </p>
+        )}
       </div>
 
       {/* 2. Seletor de Perfis em 1 Clique */}
